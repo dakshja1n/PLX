@@ -1,106 +1,116 @@
 /**
  * Core price-update logic shared between the CLI script and the Vercel cron route.
+ * Uses ESPN site.api.espn.com — public, no auth, full historical data.
  */
 
 import { createClient } from '@supabase/supabase-js'
 
-export const COMPETITION_WEIGHTS: Record<number, number> = {
-  47:   1.2,  // Premier League
-  42:   1.5,  // UEFA Champions League
-  73:   0.8,  // FA Cup
-  108:  0.8,  // EFL Cup (Carabao Cup)
-  9806: 0.6,  // UEFA Nations League
-  132:  0.6,  // World Cup Qualification
-  77:   0.5,  // International Friendly
-}
-const DEFAULT_WEIGHT = 0.5
+// ESPN league slugs → competition weights
+const LEAGUES: Array<{ slug: string; weight: number; id: string }> = [
+  { slug: 'eng.1',         weight: 1.2, id: 'PL'  },
+  { slug: 'uefa.champions',weight: 1.5, id: 'UCL' },
+  { slug: 'eng.league_cup',weight: 0.8, id: 'EFL' },
+  { slug: 'eng.fa_cup',    weight: 0.8, id: 'FAC' },
+  { slug: 'uefa.nations',  weight: 0.6, id: 'UNL' },
+]
 
-// lineupPositionId ranges: 1xx = GK, 2xx = DEF, 3xx = MID, 4xx = FWD
-function positionBucket(lineupPositionId: unknown): 'GK' | 'DEF' | 'MID' | 'FWD' {
-  const id = Number(lineupPositionId ?? 0)
-  if (id >= 100 && id < 200) return 'GK'
-  if (id >= 200 && id < 300) return 'DEF'
-  if (id >= 300 && id < 400) return 'MID'
-  if (id >= 400 && id < 500) return 'FWD'
+type PosBucket = 'GK' | 'DEF' | 'MID' | 'FWD'
+
+function positionBucket(abbr: string | undefined): PosBucket {
+  const p = (abbr ?? '').toUpperCase()
+  if (p === 'G' || p === 'GK') return 'GK'
+  if (p === 'D')                return 'DEF'
+  if (p === 'M')                return 'MID'
+  if (p === 'F')                return 'FWD'
   return 'MID'
 }
 
-function ratingMultiplier(ratingStr: unknown): number {
-  const r = parseFloat(String(ratingStr ?? '6.5'))
-  if (r >= 8.0) return 1.3
-  if (r >= 7.0) return 1.1
-  if (r >= 6.0) return 1.0
-  if (r >= 5.0) return 0.85
-  return 0.7
+// Proxy for rating multiplier — ESPN has no ratings.
+// Use goal contributions + shots on target as a performance quality signal.
+function performanceMultiplier(goals: number, assists: number, shotsOnTarget: number): number {
+  const contributions = goals + assists + shotsOnTarget * 0.3
+  if (contributions >= 3)   return 1.3
+  if (contributions >= 1.5) return 1.1
+  if (contributions >= 0.3) return 1.0
+  return 0.9
 }
 
-// @returns price delta as a decimal fraction (e.g. 0.025 = +2.5%)
-export function computePerformanceDelta(
-  match: Record<string, unknown>,
-  competitionWeight: number,
-): number {
-  const pos = positionBucket(match.lineupPositionId)
-  const goals   = Number(match.goals ?? 0)
-  const assists = Number(match.assists ?? 0)
-  const yellows = Number(match.yellowCards ?? 0)
-  const reds    = Number(match.redCards ?? 0)
-  const minutes = Number(match.minutesPlayed ?? 0)
-  const potm    = Boolean(match.playerOfTheMatch)
+type EspnPlayerStats = {
+  totalGoals: number
+  goalAssists: number
+  yellowCards: number
+  redCards: number
+  shotsOnTarget: number
+}
 
-  const homeScore = Number(match.homeScore ?? 0)
-  const awayScore = Number(match.awayScore ?? 0)
-  const isHome    = Boolean(match.isHomeTeam)
-  const teamScore = isHome ? homeScore : awayScore
-  const oppScore  = isHome ? awayScore : homeScore
+export function computePerformanceDelta(
+  stats: EspnPlayerStats,
+  posAbbr: string | undefined,
+  starter: boolean,
+  subbedOut: boolean,
+  subbedIn: boolean,
+  subbedOutMinute: number,  // 0 if not subbed out
+  subbedInMinute: number,   // 0 if not subbed in
+  teamScore: number,
+  oppScore: number,
+  competitionWeight: number,
+): { delta: number; rawPoints: number } {
+  const pos     = positionBucket(posAbbr)
+  const goals   = stats.totalGoals
+  const assists = stats.goalAssists
+  const yellows = stats.yellowCards
+  const reds    = stats.redCards
+
+  // Derive minutes played
+  let minutes: number
+  if (!starter && !subbedIn) {
+    minutes = 0
+  } else if (starter && !subbedOut) {
+    minutes = 90
+  } else if (starter && subbedOut) {
+    minutes = subbedOutMinute > 0 ? subbedOutMinute : 60
+  } else {
+    // came on as sub
+    minutes = subbedOutMinute > 0
+      ? subbedOutMinute - subbedInMinute
+      : 90 - subbedInMinute
+  }
+
+  if (minutes === 0) return { delta: 0, rawPoints: 0 }
+
   const won  = teamScore > oppScore
   const drew = teamScore === oppScore
   const cleanSheet = oppScore === 0
 
-  const rating = (match.ratingProps as Record<string, unknown> | undefined)?.rating
-
-  // --- base points by event ---
-  const goalPts: Record<string, number>   = { GK: 8, DEF: 6, MID: 4, FWD: 5 }
-  const assistPts: Record<string, number> = { GK: 3, DEF: 3, MID: 3, FWD: 3 }
-  const csPts: Record<string, number>     = { GK: 4, DEF: 3, MID: 1, FWD: 0 }
-  const winPts: Record<string, number>    = { GK: 2, DEF: 2, MID: 1, FWD: 1 }
-  const lossPts: Record<string, number>   = { GK: -2, DEF: -2, MID: -1, FWD: -1 }
+  const goalPts: Record<PosBucket, number>   = { GK: 8, DEF: 6, MID: 4, FWD: 5 }
+  const assistPts: Record<PosBucket, number> = { GK: 3, DEF: 3, MID: 3, FWD: 3 }
+  const csPts: Record<PosBucket, number>     = { GK: 4, DEF: 3, MID: 1, FWD: 0 }
+  const winPts: Record<PosBucket, number>    = { GK: 2, DEF: 2, MID: 1, FWD: 1 }
+  const lossPts: Record<PosBucket, number>   = { GK: -2, DEF: -2, MID: -1, FWD: -1 }
 
   let points = 0
-
   points += goals   * goalPts[pos]
   points += assists * assistPts[pos]
   points -= yellows * 1.5
   points -= reds    * 5
+  if (cleanSheet)        points += csPts[pos]
+  if (won)               points += winPts[pos]
+  if (!won && !drew)     points += lossPts[pos]
+  if (minutes >= 88)     points += 0.5
+  else if (minutes < 60) points -= 0.5
 
-  if (cleanSheet) points += csPts[pos]
-  if (won)        points += winPts[pos]
-  if (!won && !drew) points += lossPts[pos]
+  points *= performanceMultiplier(goals, assists, stats.shotsOnTarget)
 
-  // full 90 bonus / early sub penalty
-  if (minutes >= 88) points += 0.5
-  else if (minutes < 60 && minutes > 0) points -= 0.5
-
-  // apply rating multiplier
-  points *= ratingMultiplier(rating)
-
-  // flat POTM bonus after multiplier
-  if (potm) points += 3
-
-  // convert to price delta fraction: points / 10 × competition weight
-  return (points / 10) * competitionWeight
+  const rawPoints = Math.round(points * 100) / 100
+  return { delta: (points / 10) * competitionWeight, rawPoints }
 }
 
-function deriveStatus(data: Record<string, unknown>): 'active' | 'injured' | 'suspended' {
-  const injury = data?.injuryInformation as Record<string, unknown> | undefined
-  if (injury?.isInjured === true) return 'injured'
-  const s = data?.status
-  if (s === 'injured') return 'injured'
-  if (s === 'suspended') return 'suspended'
-  return 'active'
-}
-
-function utcDateStr(isoString: string): string {
-  return isoString.slice(0, 10)
+function normaliseName(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .trim()
 }
 
 function sleep(ms: number): Promise<void> {
@@ -111,6 +121,7 @@ export type UpdateResult = {
   updated: number
   errors: number
   date: string
+  fixturesProcessed: number
 }
 
 export async function runUpdate(options: {
@@ -119,136 +130,290 @@ export async function runUpdate(options: {
   targetDate?: string
   verbose?: boolean
 }): Promise<UpdateResult> {
-  const supabaseUrl = options.supabaseUrl ?? process.env.SUPABASE_URL
+  const supabaseUrl    = options.supabaseUrl    ?? process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL
   const serviceRoleKey = options.serviceRoleKey ?? process.env.SUPABASE_SERVICE_ROLE_KEY
   if (!supabaseUrl || !serviceRoleKey) throw new Error('Missing Supabase credentials')
 
   const supabase = createClient(supabaseUrl, serviceRoleKey)
-  const today = options.targetDate ?? new Date().toISOString().slice(0, 10)
-  const log = options.verbose !== false
+  const today    = options.targetDate ?? new Date().toISOString().slice(0, 10)
+  const log      = options.verbose !== false
 
   if (log) console.log(`Running price update for ${today}`)
 
-  const { data: players, error } = await supabase
+  // Load all players from DB
+  const { data: players, error: playersError } = await supabase
     .from('players')
-    .select('id, fotmob_id, name, price, status')
-    .not('fotmob_id', 'is', null)
+    .select('id, name, price, status')
 
-  if (error) throw error
-  if (log) console.log(`Processing ${players.length} players...`)
+  if (playersError) throw playersError
+  if (log) console.log(`${players.length} players loaded`)
 
-  let updated = 0
-  let errors = 0
-
-  for (let i = 0; i < players.length; i++) {
-    const player = players[i]
-    if (log) process.stdout.write(`\r  ${i + 1}/${players.length} — ${player.name.padEnd(30)}`)
-
-    try {
-      const res = await fetch(`https://www.fotmob.com/api/data/playerData?id=${player.fotmob_id}`)
-      if (!res.ok) { errors++; continue }
-      const data = await res.json() as Record<string, unknown>
-
-      const previousPrice = Number(player.price)
-      let priceDelta = 0
-      let bestMatchData: Record<string, unknown> | null = null
-      let bestWeight = 0
-      let bestPoints = 0
-
-      const recentMatches = (data.recentMatches as Record<string, unknown>[] | undefined) ?? []
-      const todayMatches = recentMatches.filter(m => {
-        const matchDate = utcDateStr((m.matchDate as { utcTime: string })?.utcTime ?? '')
-        return matchDate === today && m.playedInMatch && !m.onBench
-      })
-
-      for (const match of todayMatches) {
-        const leagueId = match.leagueId as number
-        const weight = COMPETITION_WEIGHTS[leagueId] ?? DEFAULT_WEIGHT
-        const delta = computePerformanceDelta(match, weight)
-        priceDelta += delta
-        // Track the highest-weight match for the history row
-        if (weight >= bestWeight) {
-          bestWeight = weight
-          bestMatchData = match
-          bestPoints = (delta / weight) * 10
-        }
-      }
-
-      const newPrice = Math.max(previousPrice * (1 + priceDelta), 0.01)
-      const roundedPrice = Math.round(newPrice * 100) / 100
-      const priceChange24h = Math.round((roundedPrice - previousPrice) * 100) / 100
-      const newStatus = deriveStatus(data)
-
-      const { error: updateError } = await supabase
-        .from('players')
-        .update({
-          price: roundedPrice,
-          price_change_24h: priceChange24h,
-          status: newStatus,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', player.id)
-
-      if (updateError) { errors++; continue }
-
-      await supabase
-        .from('price_history')
-        .insert({ player_id: player.id, price: roundedPrice })
-
-      // Persist performance history row (non-blocking — never breaks price update)
-      if (todayMatches.length > 0 && bestMatchData) {
-        try {
-          const m = bestMatchData
-          const homeScore = Number(m.homeScore ?? 0)
-          const awayScore = Number(m.awayScore ?? 0)
-          const isHome    = Boolean(m.isHomeTeam)
-          const teamScore = isHome ? homeScore : awayScore
-          const oppScore  = isHome ? awayScore : homeScore
-          const won  = teamScore > oppScore
-          const drew = teamScore === oppScore
-          const resultStr = `${teamScore}-${oppScore} ${won ? 'W' : drew ? 'D' : 'L'}`
-          const opponentName = String((m.opponentTeam as Record<string, unknown> | undefined)?.name ?? (m.teamName ?? 'Unknown'))
-
-          await supabase.from('player_performance_history').insert({
-            player_id:             player.id,
-            price_before:          previousPrice,
-            price_after:           roundedPrice,
-            performance_delta_pct: priceDelta,
-            demand_delta_pct:      null,
-            raw_points:            Math.round(bestPoints * 100) / 100,
-            competition_weight:    bestWeight,
-            match_data: {
-              opponent:    opponentName,
-              result:      resultStr,
-              goals:       Number(m.goals ?? 0),
-              assists:     Number(m.assists ?? 0),
-              rating:      parseFloat(String((m.ratingProps as Record<string, unknown> | undefined)?.rating ?? 0)),
-              minutes:     Number(m.minutesPlayed ?? 0),
-              clean_sheet: oppScore === 0 && ['GK', 'DEF', 'MID'].includes(positionBucket(m.lineupPositionId)),
-              yellow_card: Number(m.yellowCards ?? 0) > 0,
-              red_card:    Number(m.redCards ?? 0) > 0,
-              potm:        Boolean(m.playerOfTheMatch),
-            },
-          })
-        } catch (histErr) {
-          console.error(`Performance history insert failed for ${player.name}:`, histErr)
-        }
-      }
-
-      updated++
-    } catch {
-      errors++
-    }
-
-    await sleep(120)
+  // Build name lookup: normalised full name → player row
+  const playerByName = new Map<string, typeof players[0]>()
+  for (const p of players) {
+    playerByName.set(normaliseName(p.name), p)
   }
 
-  if (log) console.log(`\n\nDone. Updated: ${updated}, Errors: ${errors}`)
+  // ESPN date format: YYYYMMDD
+  const espnDate = today.replace(/-/g, '')
 
-  // Demand nudge: apply accumulated buy/sell pressure from the day's trades
+  // Accumulate per-player deltas across all leagues
+  type PlayerEntry = {
+    totalDelta: number
+    bestWeight: number
+    bestStats: EspnPlayerStats
+    bestIsHome: boolean
+    bestTeamScore: number
+    bestOppScore: number
+    bestOpponent: string
+    bestLeagueId: string
+    bestStarter: boolean
+    bestSubbedOut: boolean
+    bestSubbedIn: boolean
+    bestSubbedOutMinute: number
+    bestSubbedInMinute: number
+    bestPosAbbr: string
+    rawPoints: number
+  }
+  const playerDeltas = new Map<string, PlayerEntry>()
+  let fixturesProcessed = 0
+
+  for (const league of LEAGUES) {
+    const scoreboardRes = await fetch(
+      `https://site.api.espn.com/apis/site/v2/sports/soccer/${league.slug}/scoreboard?dates=${espnDate}`,
+      { headers: { 'Accept-Encoding': 'gzip' } }
+    )
+    if (!scoreboardRes.ok) continue
+    const scoreboard = await scoreboardRes.json() as { events?: unknown[] }
+    const events = (scoreboard.events ?? []) as Array<{
+      id: string
+      status: { type: { completed: boolean } }
+    }>
+
+    const completedEvents = events.filter(e => e.status.type.completed)
+    if (log && completedEvents.length > 0) {
+      console.log(`  ${league.id}: ${completedEvents.length} completed fixture(s)`)
+    }
+
+    for (const event of completedEvents) {
+      await sleep(100)
+      const summaryRes = await fetch(
+        `https://site.api.espn.com/apis/site/v2/sports/soccer/${league.slug}/summary?event=${event.id}`,
+        { headers: { 'Accept-Encoding': 'gzip' } }
+      )
+      if (!summaryRes.ok) continue
+
+      const summary = await summaryRes.json() as {
+        rosters?: unknown[]
+        header?: unknown
+        keyEvents?: unknown[]
+      }
+
+      // Extract score
+      const header = summary.header as {
+        competitions?: Array<{
+          competitors: Array<{ homeAway: string; score: string; team: { displayName: string } }>
+        }>
+      } | undefined
+      const competitors = header?.competitions?.[0]?.competitors ?? []
+      const homeTeam = competitors.find(c => c.homeAway === 'home')
+      const awayTeam = competitors.find(c => c.homeAway === 'away')
+      const homeScore = parseInt(homeTeam?.score ?? '0', 10)
+      const awayScore = parseInt(awayTeam?.score ?? '0', 10)
+
+      // Build sub minute map from keyEvents: athleteId → { outMinute, inMinute }
+      const subOutMinute = new Map<string, number>()
+      const subInMinute  = new Map<string, number>()
+      const keyEvents = (summary.keyEvents ?? []) as Array<{
+        type: { type: string }
+        clock?: { displayValue: string }
+        participants?: Array<{ athlete: { id: string } }>
+      }>
+      for (const ke of keyEvents) {
+        if (ke.type.type !== 'substitution') continue
+        const minute = parseInt((ke.clock?.displayValue ?? '0').replace("'", ''), 10) || 0
+        const parts  = ke.participants ?? []
+        if (parts[0]) subInMinute.set(parts[0].athlete.id, minute)   // player coming on
+        if (parts[1]) subOutMinute.set(parts[1].athlete.id, minute)  // player going off
+      }
+
+      const rosters = (summary.rosters ?? []) as Array<{
+        homeAway: string
+        team: { displayName: string }
+        roster: Array<{
+          athlete: { id: string; fullName: string }
+          position: { abbreviation: string }
+          starter: boolean
+          subbedIn: boolean
+          subbedOut: boolean
+          stats: Array<{ name: string; value: number }>
+        }>
+      }>
+
+      const homeTeamName = homeTeam?.team?.displayName ?? ''
+      const awayTeamName = awayTeam?.team?.displayName ?? ''
+
+      let matched = 0
+      for (const teamRoster of rosters) {
+        const isHome    = teamRoster.homeAway === 'home'
+        const teamScore = isHome ? homeScore : awayScore
+        const oppScore  = isHome ? awayScore : homeScore
+        const opponent  = isHome ? awayTeamName : homeTeamName
+
+        for (const rosterPlayer of teamRoster.roster) {
+          if (!rosterPlayer.starter && !rosterPlayer.subbedIn) continue
+
+          const dbPlayer = playerByName.get(normaliseName(rosterPlayer.athlete.fullName))
+          if (!dbPlayer) continue
+
+          const statMap: Record<string, number> = {}
+          for (const s of rosterPlayer.stats) statMap[s.name] = s.value
+
+          const espnStats: EspnPlayerStats = {
+            totalGoals:    statMap['totalGoals']    ?? 0,
+            goalAssists:   statMap['goalAssists']   ?? 0,
+            yellowCards:   statMap['yellowCards']   ?? 0,
+            redCards:      statMap['redCards']      ?? 0,
+            shotsOnTarget: statMap['shotsOnTarget'] ?? 0,
+          }
+
+          const athleteId        = rosterPlayer.athlete.id
+          const subbedOutMinute  = subOutMinute.get(athleteId) ?? 0
+          const subbedInMinute   = subInMinute.get(athleteId)  ?? 0
+
+          const { delta, rawPoints } = computePerformanceDelta(
+            espnStats,
+            rosterPlayer.position.abbreviation,
+            rosterPlayer.starter,
+            rosterPlayer.subbedOut,
+            rosterPlayer.subbedIn,
+            subbedOutMinute,
+            subbedInMinute,
+            teamScore,
+            oppScore,
+            league.weight,
+          )
+
+          const existing = playerDeltas.get(dbPlayer.id)
+          if (!existing) {
+            playerDeltas.set(dbPlayer.id, {
+              totalDelta: delta, bestWeight: league.weight,
+              bestStats: espnStats, bestIsHome: isHome,
+              bestTeamScore: teamScore, bestOppScore: oppScore,
+              bestOpponent: opponent,
+              bestLeagueId: league.id,
+              bestStarter: rosterPlayer.starter,
+              bestSubbedOut: rosterPlayer.subbedOut,
+              bestSubbedIn: rosterPlayer.subbedIn,
+              bestSubbedOutMinute: subbedOutMinute,
+              bestSubbedInMinute: subbedInMinute,
+              bestPosAbbr: rosterPlayer.position.abbreviation,
+              rawPoints,
+            })
+          } else {
+            existing.totalDelta += delta
+            if (league.weight >= existing.bestWeight) {
+              existing.bestWeight         = league.weight
+              existing.bestStats          = espnStats
+              existing.bestIsHome         = isHome
+              existing.bestTeamScore      = teamScore
+              existing.bestOppScore       = oppScore
+              existing.bestOpponent       = opponent
+              existing.bestLeagueId       = league.id
+              existing.bestStarter        = rosterPlayer.starter
+              existing.bestSubbedOut      = rosterPlayer.subbedOut
+              existing.bestSubbedIn       = rosterPlayer.subbedIn
+              existing.bestSubbedOutMinute = subbedOutMinute
+              existing.bestSubbedInMinute  = subbedInMinute
+              existing.bestPosAbbr        = rosterPlayer.position.abbreviation
+              existing.rawPoints          = rawPoints
+            }
+          }
+          matched++
+        }
+      }
+
+      if (log) console.log(`    Event ${event.id}: ${matched} PLX players matched`)
+      fixturesProcessed++
+    }
+  }
+
+  // Apply price updates
+  let updated = 0
+  let errors  = 0
+
+  for (const [dbId, entry] of playerDeltas) {
+    const dbPlayer = players.find(p => p.id === dbId)
+    if (!dbPlayer) continue
+
+    const previousPrice  = Number(dbPlayer.price)
+    const newPrice       = Math.max(previousPrice * (1 + entry.totalDelta), 0.01)
+    const roundedPrice   = Math.round(newPrice * 100) / 100
+    const priceChange24h = Math.round((roundedPrice - previousPrice) * 100) / 100
+
+    const { error: updateError } = await supabase
+      .from('players')
+      .update({
+        price:            roundedPrice,
+        price_change_24h: priceChange24h,
+        updated_at:       new Date().toISOString(),
+      })
+      .eq('id', dbId)
+
+    if (updateError) { errors++; continue }
+
+    await supabase
+      .from('price_history')
+      .insert({ player_id: dbId, price: roundedPrice })
+
+    // Performance history row
+    try {
+      const e          = entry
+      const won        = e.bestTeamScore > e.bestOppScore
+      const drew       = e.bestTeamScore === e.bestOppScore
+      const resultStr  = `${e.bestTeamScore}-${e.bestOppScore} ${won ? 'W' : drew ? 'D' : 'L'}`
+
+      await supabase.from('player_performance_history').insert({
+        player_id:             dbId,
+        price_before:          previousPrice,
+        price_after:           roundedPrice,
+        performance_delta_pct: entry.totalDelta,
+        demand_delta_pct:      null,
+        raw_points:            entry.rawPoints,
+        competition_weight:    entry.bestWeight,
+        match_data: {
+          opponent:    e.bestOpponent,
+          result:      resultStr,
+          goals:       e.bestStats.totalGoals,
+          assists:     e.bestStats.goalAssists,
+          rating:      0,
+          minutes:     (() => {
+            if (!e.bestStarter && !e.bestSubbedIn) return 0
+            if (e.bestStarter && !e.bestSubbedOut) return 90
+            if (e.bestStarter) return e.bestSubbedOutMinute || 60
+            return e.bestSubbedOutMinute > 0
+              ? e.bestSubbedOutMinute - e.bestSubbedInMinute
+              : 90 - e.bestSubbedInMinute
+          })(),
+          clean_sheet: e.bestOppScore === 0,
+          yellow_card: e.bestStats.yellowCards > 0,
+          red_card:    e.bestStats.redCards > 0,
+          potm:        false,
+        },
+      })
+    } catch (histErr) {
+      console.error(`Performance history insert failed for ${dbId}:`, histErr)
+    }
+
+    updated++
+  }
+
+  if (log) console.log(`\nPrice updates: ${updated} updated, ${errors} errors, ${fixturesProcessed} fixtures processed`)
+
+  // --- Demand nudge ---
   const NUDGE_PER_SHARE = 0.001
-  const NUDGE_CAP = 0.05
-  const dayStart = new Date()
+  const NUDGE_CAP       = 0.05
+  const dayStart        = new Date()
   dayStart.setUTCHours(0, 0, 0, 0)
 
   const { data: dayTrades } = await supabase
@@ -260,12 +425,11 @@ export async function runUpdate(options: {
   const volumeMap = new Map<string, number>()
   for (const t of dayTrades ?? []) {
     const isBuy = t.side === 'BUY' || t.side === 'COVER'
-    const delta = isBuy ? t.shares : -t.shares
-    volumeMap.set(t.player_id, (volumeMap.get(t.player_id) ?? 0) + delta)
+    volumeMap.set(t.player_id, (volumeMap.get(t.player_id) ?? 0) + (isBuy ? t.shares : -t.shares))
   }
 
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
-  const affectedIds = Array.from(volumeMap.keys())
+  const affectedIds  = Array.from(volumeMap.keys())
 
   if (affectedIds.length > 0) {
     const { data: weekTrades } = await supabase
@@ -278,8 +442,7 @@ export async function runUpdate(options: {
     const weekVolumeMap = new Map<string, number>()
     for (const t of weekTrades ?? []) {
       const isBuy = t.side === 'BUY' || t.side === 'COVER'
-      const delta = isBuy ? t.shares : -t.shares
-      weekVolumeMap.set(t.player_id, (weekVolumeMap.get(t.player_id) ?? 0) + delta)
+      weekVolumeMap.set(t.player_id, (weekVolumeMap.get(t.player_id) ?? 0) + (isBuy ? t.shares : -t.shares))
     }
 
     const { data: affectedPlayers } = await supabase
@@ -290,27 +453,26 @@ export async function runUpdate(options: {
     for (const p of affectedPlayers ?? []) {
       const netShares = volumeMap.get(p.id) ?? 0
       if (netShares === 0) continue
-      const rawPct = netShares * NUDGE_PER_SHARE
+      const rawPct   = netShares * NUDGE_PER_SHARE
       const nudgePct = Math.max(-NUDGE_CAP, Math.min(NUDGE_CAP, rawPct))
       const newPrice = Math.max(Number(p.price) * (1 + nudgePct), 0.01)
-      const roundedPrice = Math.round(newPrice * 100) / 100
-      const priceDiff = roundedPrice - Number(p.price)
+      const rounded  = Math.round(newPrice * 100) / 100
+      const priceDiff = rounded - Number(p.price)
       await supabase
         .from('players')
         .update({
-          price: roundedPrice,
+          price:            rounded,
           price_change_24h: Math.round((Number(p.price_change_24h) + priceDiff) * 100) / 100,
-          net_volume_7d: weekVolumeMap.get(p.id) ?? 0,
-          updated_at: new Date().toISOString(),
+          net_volume_7d:    weekVolumeMap.get(p.id) ?? 0,
+          updated_at:       new Date().toISOString(),
         })
         .eq('id', p.id)
     }
-    if (log) console.log(`Demand nudge applied: ${affectedIds.length} players`)
+    if (log) console.log(`Demand nudge: ${affectedIds.length} players`)
   }
 
-  // Mean reversion: only on abandoned pumps
-  // Conditions: price > market_value * 1.15 AND net_volume_7d < 0
-  const REVERSION_K = 0.03
+  // --- Mean reversion ---
+  const REVERSION_K         = 0.03
   const REVERSION_THRESHOLD = 1.15
 
   const { data: allPlayers } = await supabase
@@ -319,14 +481,13 @@ export async function runUpdate(options: {
 
   let reverted = 0
   for (const p of allPlayers ?? []) {
-    const price = Number(p.price)
+    const price  = Number(p.price)
     const anchor = Number(p.market_value ?? 0)
     const netVol = Number(p.net_volume_7d ?? 0)
     if (anchor <= 0) continue
     if (price > anchor * REVERSION_THRESHOLD && netVol < 0) {
-      const reversionDelta = -REVERSION_K * (price - anchor) / anchor
-      const newPrice = Math.max(price * (1 + reversionDelta), 0.01)
-      const roundedPrice = Math.round(newPrice * 100) / 100
+      const revDelta     = -REVERSION_K * (price - anchor) / anchor
+      const roundedPrice = Math.max(Math.round(price * (1 + revDelta) * 100) / 100, 0.01)
       await supabase
         .from('players')
         .update({ price: roundedPrice, updated_at: new Date().toISOString() })
@@ -334,10 +495,9 @@ export async function runUpdate(options: {
       reverted++
     }
   }
+  if (log && reverted > 0) console.log(`Mean reversion: ${reverted} players`)
 
-  if (log && reverted > 0) console.log(`Mean reversion applied: ${reverted} players`)
-
-  // Liquidate underwater leveraged longs
+  // --- Liquidation engine ---
   const { data: toLiquidate } = await supabase
     .from('holdings')
     .select('user_id, player_id, liquidation_price, players(price)')
@@ -345,34 +505,28 @@ export async function runUpdate(options: {
 
   let liquidations = 0
   for (const h of toLiquidate ?? []) {
-    const players = h.players as unknown as { price: number } | null
-    const currentPrice = Number(players?.price ?? 0)
+    const currentPrice = Number((h.players as unknown as { price: number })?.price ?? 0)
     if (currentPrice <= Number(h.liquidation_price)) {
       await supabase.rpc('liquidate_position', { p_user_id: h.user_id, p_player_id: h.player_id })
       liquidations++
     }
   }
 
-  // Liquidate underwater shorts (price rose above liquidation_price)
   const { data: toShortLiq } = await supabase
     .from('short_positions')
     .select('id, user_id, liquidation_price, players(price)')
 
   for (const s of toShortLiq ?? []) {
-    const players2 = s.players as unknown as { price: number } | null
-    const currentPrice = Number(players2?.price ?? 0)
+    const currentPrice = Number((s.players as unknown as { price: number })?.price ?? 0)
     if (currentPrice >= Number(s.liquidation_price)) {
       await supabase.rpc('liquidate_short', { p_user_id: s.user_id, p_short_id: s.id })
       liquidations++
     }
   }
+  if (log && liquidations > 0) console.log(`Liquidations: ${liquidations}`)
 
-  if (log && liquidations > 0) console.log(`Liquidated: ${liquidations} positions`)
-
-  // Snapshot each user's net worth into net_worth_history
-  const { data: portfolios } = await supabase
-    .from('portfolios')
-    .select('user_id, cash')
+  // --- Net worth snapshots ---
+  const { data: portfolios } = await supabase.from('portfolios').select('user_id, cash')
 
   for (const portfolio of portfolios ?? []) {
     const { data: userHoldings } = await supabase
@@ -385,12 +539,11 @@ export async function runUpdate(options: {
       .select('shares, open_price, players(price)')
       .eq('user_id', portfolio.user_id)
 
-    let holdingsValue = 0
-    let borrowed = 0
+    let holdingsValue = 0, borrowed = 0
     for (const h of userHoldings ?? []) {
       const price = Number((h.players as unknown as { price: number })?.price ?? 0)
       holdingsValue += h.shares * price
-      borrowed += Number(h.borrowed_amount ?? 0)
+      borrowed      += Number(h.borrowed_amount ?? 0)
     }
 
     let shortPnl = 0
@@ -399,15 +552,12 @@ export async function runUpdate(options: {
       shortPnl += (s.open_price - price) * s.shares
     }
 
-    const netWorth = Number(portfolio.cash) + holdingsValue - borrowed + shortPnl
-
     await supabase.from('net_worth_history').insert({
-      user_id: portfolio.user_id,
-      net_worth: Math.round(netWorth * 100) / 100,
+      user_id:   portfolio.user_id,
+      net_worth: Math.round((Number(portfolio.cash) + holdingsValue - borrowed + shortPnl) * 100) / 100,
     })
   }
-
   if (log) console.log(`Net worth snapshots: ${(portfolios ?? []).length} users`)
 
-  return { updated, errors, date: today }
+  return { updated, errors, date: today, fixturesProcessed }
 }
