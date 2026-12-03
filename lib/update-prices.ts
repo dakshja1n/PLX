@@ -1,17 +1,18 @@
 /**
  * Core price-update logic shared between the CLI script and the Vercel cron route.
  * Uses ESPN site.api.espn.com — public, no auth, full historical data.
+ * PL fixtures additionally use FPL API for defensive stats (cbits, tackles, saves).
  */
 
 import { createClient } from '@supabase/supabase-js'
 
 // ESPN league slugs → competition weights
-const LEAGUES: Array<{ slug: string; weight: number; id: string }> = [
-  { slug: 'eng.1',         weight: 1.2, id: 'PL'  },
-  { slug: 'uefa.champions',weight: 1.5, id: 'UCL' },
-  { slug: 'eng.league_cup',weight: 0.8, id: 'EFL' },
-  { slug: 'eng.fa_cup',    weight: 0.8, id: 'FAC' },
-  { slug: 'uefa.nations',  weight: 0.6, id: 'UNL' },
+const LEAGUES: Array<{ slug: string; weight: number; id: string; useFpl: boolean }> = [
+  { slug: 'eng.1',         weight: 1.2, id: 'PL',  useFpl: true  },
+  { slug: 'uefa.champions',weight: 1.5, id: 'UCL', useFpl: false },
+  { slug: 'eng.league_cup',weight: 0.8, id: 'EFL', useFpl: false },
+  { slug: 'eng.fa_cup',    weight: 0.8, id: 'FAC', useFpl: false },
+  { slug: 'uefa.nations',  weight: 0.6, id: 'UNL', useFpl: false },
 ]
 
 type PosBucket = 'GK' | 'DEF' | 'MID' | 'FWD'
@@ -25,13 +26,56 @@ function positionBucket(abbr: string | undefined): PosBucket {
   return 'MID'
 }
 
-// Proxy for rating multiplier — ESPN has no ratings.
-// Use goal contributions + shots on target as a performance quality signal.
-function performanceMultiplier(goals: number, assists: number, shotsOnTarget: number): number {
+function fplElementTypeToPos(elementType: number): PosBucket {
+  if (elementType === 1) return 'GK'
+  if (elementType === 2) return 'DEF'
+  if (elementType === 3) return 'MID'
+  return 'FWD'
+}
+
+// ESPN-only proxy multiplier (non-PL fixtures): goal contributions + shots on target.
+function espnProxyMultiplier(goals: number, assists: number, shotsOnTarget: number): number {
   const contributions = goals + assists + shotsOnTarget * 0.3
   if (contributions >= 3)   return 1.3
   if (contributions >= 1.5) return 1.1
   if (contributions >= 0.3) return 1.0
+  return 0.9
+}
+
+// FPL-based multiplier (PL fixtures only): position-aware defensive contribution score.
+function fplMultiplier(
+  pos: PosBucket,
+  goals: number,
+  assists: number,
+  cleanSheet: boolean,
+  goalsConceded: number,
+  cbi: number,       // clearances_blocks_interceptions
+  tackles: number,
+  saves: number,
+  yellowCards: number,
+  redCards: number,
+): number {
+  let score = goals * 3 + assists * 1.5
+
+  if (pos === 'GK') {
+    if (cleanSheet) score += 4
+    score -= goalsConceded * 0.5
+    score += saves * 0.3
+  } else if (pos === 'DEF') {
+    if (cleanSheet) score += 3
+    score -= goalsConceded * 0.3
+    score += cbi * 0.2 + tackles * 0.2
+  } else if (pos === 'MID') {
+    if (cleanSheet) score += 1
+    score += cbi * 0.1 + tackles * 0.1
+  }
+  // FWD: goals + assists only
+
+  score -= yellowCards * 1 + redCards * 3
+
+  if (score >= 4)   return 1.3
+  if (score >= 2)   return 1.1
+  if (score >= 0.5) return 1.0
   return 0.9
 }
 
@@ -43,19 +87,29 @@ type EspnPlayerStats = {
   shotsOnTarget: number
 }
 
+export type FplStats = {
+  elementType: number   // 1=GK 2=DEF 3=MID 4=FWD
+  round: number
+  clearancesBlocksInterceptions: number
+  tackles: number
+  saves: number
+  goalsConceded: number
+}
+
 export function computePerformanceDelta(
   stats: EspnPlayerStats,
   posAbbr: string | undefined,
   starter: boolean,
   subbedOut: boolean,
   subbedIn: boolean,
-  subbedOutMinute: number,  // 0 if not subbed out
-  subbedInMinute: number,   // 0 if not subbed in
+  subbedOutMinute: number,
+  subbedInMinute: number,
   teamScore: number,
   oppScore: number,
   competitionWeight: number,
+  fplStats?: FplStats,
 ): { delta: number; rawPoints: number } {
-  const pos     = positionBucket(posAbbr)
+  const pos     = fplStats ? fplElementTypeToPos(fplStats.elementType) : positionBucket(posAbbr)
   const goals   = stats.totalGoals
   const assists = stats.goalAssists
   const yellows = stats.yellowCards
@@ -70,7 +124,6 @@ export function computePerformanceDelta(
   } else if (starter && subbedOut) {
     minutes = subbedOutMinute > 0 ? subbedOutMinute : 60
   } else {
-    // came on as sub
     minutes = subbedOutMinute > 0
       ? subbedOutMinute - subbedInMinute
       : 90 - subbedInMinute
@@ -99,7 +152,22 @@ export function computePerformanceDelta(
   if (minutes >= 88)     points += 0.5
   else if (minutes < 60) points -= 0.5
 
-  points *= performanceMultiplier(goals, assists, stats.shotsOnTarget)
+  const multiplier = fplStats
+    ? fplMultiplier(
+        pos,
+        goals,
+        assists,
+        cleanSheet,
+        fplStats.goalsConceded,
+        fplStats.clearancesBlocksInterceptions,
+        fplStats.tackles,
+        fplStats.saves,
+        yellows,
+        reds,
+      )
+    : espnProxyMultiplier(goals, assists, stats.shotsOnTarget)
+
+  points *= multiplier
 
   const rawPoints = Math.round(points * 100) / 100
   return { delta: (points / 10) * competitionWeight, rawPoints }
@@ -122,6 +190,53 @@ export type UpdateResult = {
   errors: number
   date: string
   fixturesProcessed: number
+}
+
+type FplPlayerEntry = { id: number; elementType: number }
+
+async function fetchFplBootstrap(): Promise<Map<string, FplPlayerEntry>> {
+  const nameMap = new Map<string, FplPlayerEntry>()
+  try {
+    const res = await fetch('https://fantasy.premierleague.com/api/bootstrap-static/', {
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+    })
+    if (!res.ok) return nameMap
+    const data = await res.json() as { elements: Array<{ id: number; first_name: string; second_name: string; element_type: number }> }
+    for (const el of data.elements) {
+      const full = normaliseName(`${el.first_name} ${el.second_name}`)
+      nameMap.set(full, { id: el.id, elementType: el.element_type })
+    }
+  } catch {}
+  return nameMap
+}
+
+// Cache of fplId → per-GW history (fetched lazily, one per matched PL player)
+const fplHistoryCache = new Map<number, Array<{ round: number; clearances_blocks_interceptions: number; tackles: number; saves: number; goals_conceded: number }>>()
+
+async function fetchFplGwStats(fplId: number, round: number): Promise<FplStats | null> {
+  if (!fplHistoryCache.has(fplId)) {
+    try {
+      const res = await fetch(`https://fantasy.premierleague.com/api/element-summary/${fplId}/`, {
+        headers: { 'User-Agent': 'Mozilla/5.0' },
+      })
+      if (!res.ok) return null
+      const data = await res.json() as { history: Array<{ round: number; clearances_blocks_interceptions: number; tackles: number; saves: number; goals_conceded: number }> }
+      fplHistoryCache.set(fplId, data.history)
+    } catch {
+      return null
+    }
+  }
+  const history = fplHistoryCache.get(fplId)!
+  const gw = history.find(h => h.round === round)
+  if (!gw) return null
+  return {
+    elementType: 0, // filled by caller
+    round,
+    clearancesBlocksInterceptions: gw.clearances_blocks_interceptions,
+    tackles: gw.tackles,
+    saves: gw.saves,
+    goalsConceded: gw.goals_conceded,
+  }
 }
 
 export async function runUpdate(options: {
@@ -153,6 +268,15 @@ export async function runUpdate(options: {
   for (const p of players) {
     playerByName.set(normaliseName(p.name), p)
   }
+
+  // FPL bootstrap: name → fplId (PL players only, used for defensive stats)
+  const fplByName = await fetchFplBootstrap()
+  if (log) console.log(`FPL bootstrap: ${fplByName.size} players loaded`)
+
+  // Determine current FPL gameweek from today's date
+  // FPL GW history is indexed by round — we find the most recently completed round
+  // by checking which GW deadline has passed. We fetch this lazily when needed.
+  let currentFplRound: number | null = null
 
   // ESPN date format: YYYYMMDD
   const espnDate = today.replace(/-/g, '')
@@ -253,6 +377,26 @@ export async function runUpdate(options: {
       const homeTeamName = homeTeam?.team?.displayName ?? ''
       const awayTeamName = awayTeam?.team?.displayName ?? ''
 
+      // For PL fixtures, determine current FPL round once per scoreboard pass
+      if (league.useFpl && currentFplRound === null) {
+        // Use the most recent completed GW: find any PL player and check their latest history round
+        const sampleFplEntry = fplByName.values().next().value as FplPlayerEntry | undefined
+        if (sampleFplEntry) {
+          try {
+            const res = await fetch(`https://fantasy.premierleague.com/api/element-summary/${sampleFplEntry.id}/`, {
+              headers: { 'User-Agent': 'Mozilla/5.0' },
+            })
+            if (res.ok) {
+              const data = await res.json() as { history: Array<{ round: number }> }
+              fplHistoryCache.set(sampleFplEntry.id, data.history as Array<{ round: number; clearances_blocks_interceptions: number; tackles: number; saves: number; goals_conceded: number }>)
+              const history = data.history
+              if (history.length > 0) currentFplRound = history[history.length - 1].round
+            }
+          } catch {}
+        }
+        if (log) console.log(`  FPL current round: ${currentFplRound ?? 'unknown'}`)
+      }
+
       let matched = 0
       for (const teamRoster of rosters) {
         const isHome    = teamRoster.homeAway === 'home'
@@ -281,6 +425,19 @@ export async function runUpdate(options: {
           const subbedOutMinute  = subOutMinute.get(athleteId) ?? 0
           const subbedInMinute   = subInMinute.get(athleteId)  ?? 0
 
+          // For PL, try to fetch FPL defensive stats
+          let fplStats: FplStats | undefined
+          if (league.useFpl && currentFplRound !== null) {
+            const fplEntry = fplByName.get(normaliseName(rosterPlayer.athlete.fullName))
+            if (fplEntry) {
+              await sleep(50)
+              const gwStats = await fetchFplGwStats(fplEntry.id, currentFplRound)
+              if (gwStats) {
+                fplStats = { ...gwStats, elementType: fplEntry.elementType }
+              }
+            }
+          }
+
           const { delta, rawPoints } = computePerformanceDelta(
             espnStats,
             rosterPlayer.position.abbreviation,
@@ -292,6 +449,7 @@ export async function runUpdate(options: {
             teamScore,
             oppScore,
             league.weight,
+            fplStats,
           )
 
           const existing = playerDeltas.get(dbPlayer.id)
