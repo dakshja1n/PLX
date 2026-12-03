@@ -120,13 +120,16 @@ export async function coverShort(shortId: string, shares: number, price: number)
   return data
 }
 
-export async function fetchPriceHistory(playerId: string, limit = 90) {
+export async function fetchPriceHistory(playerId: string, tf: string) {
+  const daysAgo: Record<string, number> = { '7D': 7, '1M': 30, '3M': 90, '1Y': 365, 'ALL': 3650 }
+  const days = daysAgo[tf] ?? 90
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString()
   const { data, error } = await supabase
     .from('price_history')
     .select('price, recorded_at')
     .eq('player_id', playerId)
+    .gte('recorded_at', since)
     .order('recorded_at', { ascending: true })
-    .limit(limit)
   if (error) throw error
   return (data ?? []) as { price: number; recorded_at: string }[]
 }

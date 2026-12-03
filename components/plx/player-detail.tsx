@@ -18,10 +18,12 @@ export function PlayerDetail({ player, timeframe, onTimeframeChange, priceHistor
   const [view, setView] = useState<'chart' | 'stats'>('chart')
   const pct = changePct(player)
   const pnl = player.price - player.open
+  const today = new Date()
+  const fmtDate = (d: Date) => `${String(d.getUTCDate()).padStart(2,'0')}.${String(d.getUTCMonth()+1).padStart(2,'0')}`
+  const yesterday = new Date(today); yesterday.setUTCDate(today.getUTCDate() - 1)
   const flatLine: ChartPoint[] = [
-    { label: 'Base', price: player.price },
-    { label: 'Mid',  price: player.price },
-    { label: 'Now',  price: player.price },
+    { label: fmtDate(yesterday), price: player.price },
+    { label: fmtDate(today),     price: player.price },
   ]
   const data: ChartPoint[] = priceHistory && priceHistory.length >= 2 ? priceHistory : flatLine
 

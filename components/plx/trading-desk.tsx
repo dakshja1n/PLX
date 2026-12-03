@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabase/client'
-import { coverShort, executeTrade, fetchHoldings, fetchNetWorthHistory, fetchPlayers, fetchPortfolio, fetchProfile, fetchPriceHistory, fetchShortPositions, fetchTrades, openShort, timeframeLimit } from '@/lib/supabase/queries'
+import { coverShort, executeTrade, fetchHoldings, fetchNetWorthHistory, fetchPlayers, fetchPortfolio, fetchProfile, fetchPriceHistory, fetchShortPositions, fetchTrades, openShort } from '@/lib/supabase/queries'
 import {
   INITIAL_PLAYERS,
   type ChartPoint,
@@ -100,16 +100,20 @@ export function TradingDesk() {
     if (fetchingHistory.current.has(cacheKey)) return
     fetchingHistory.current.add(cacheKey)
     try {
-      const rows = await fetchPriceHistory(playerId, timeframeLimit(tf))
+      const rows = await fetchPriceHistory(playerId, tf)
       if (rows.length >= 2) {
-        const points: ChartPoint[] = rows.map(r => ({
-          label: r.recorded_at.slice(8, 10) + '.' + r.recorded_at.slice(5, 7),
-          price: Number(r.price),
-        }))
+        const points: ChartPoint[] = rows.map(r => {
+          const d = new Date(r.recorded_at)
+          const dd = String(d.getUTCDate()).padStart(2, '0')
+          const mm = String(d.getUTCMonth() + 1).padStart(2, '0')
+          const yyyy = d.getUTCFullYear()
+          const label = (tf === '1Y' || tf === 'ALL') ? `${mm}.${yyyy}` : `${dd}.${mm}`
+          return { label, price: Number(r.price) }
+        })
         setPriceHistoryCache(prev => new Map(prev).set(cacheKey, points))
       }
     } catch {
-      // fall back to generated data
+      // fall back to flat line
     }
   }, [])
 

@@ -1,14 +1,23 @@
 'use client'
 
+import { useMemo } from 'react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { type ChartPoint, formatUSD } from '@/lib/market-data'
 
 export function PriceChart({ data }: { data: ChartPoint[] }) {
-  const prices = data.map(d => d.price)
-  const min = Math.min(...prices)
-  const max = Math.max(...prices)
-  const pad = max === min ? min * 0.02 || 1 : 0
-  const domain: [number, number] = [min - 4 - pad, max + 4 + pad]
+  const domain = useMemo<[number, number]>(() => {
+    const prices = data.map(d => d.price)
+    const min = Math.min(...prices)
+    const max = Math.max(...prices)
+    if (min === max) {
+      const pad = min * 0.02 || 1
+      return [min - pad, max + pad]
+    }
+    const range = max - min
+    const pad = range * 0.1
+    return [min - pad, max + pad]
+  }, [data])
+
   return (
     <div className="h-full min-h-0 w-full flex-1" role="img" aria-label="Player price history chart">
       <ResponsiveContainer width="100%" height="100%">
@@ -25,7 +34,8 @@ export function PriceChart({ data }: { data: ChartPoint[] }) {
             tick={{ fill: '#8391a7', fontSize: 10, fontFamily: 'var(--font-geist-mono)' }}
             tickLine={false}
             axisLine={{ stroke: '#1f2937' }}
-            minTickGap={28}
+            minTickGap={40}
+            interval="preserveStartEnd"
           />
           <YAxis
             orientation="right"
@@ -33,8 +43,9 @@ export function PriceChart({ data }: { data: ChartPoint[] }) {
             tick={{ fill: '#8391a7', fontSize: 10, fontFamily: 'var(--font-geist-mono)' }}
             tickLine={false}
             axisLine={false}
-            width={52}
-            tickFormatter={(v: number) => v.toFixed(0)}
+            width={56}
+            tickCount={5}
+            tickFormatter={(v: number) => `$${v.toFixed(0)}`}
           />
           <Tooltip
             cursor={{ stroke: '#22c55e', strokeOpacity: 0.4, strokeDasharray: '3 3' }}
