@@ -1,15 +1,14 @@
 /**
  * Core price-update logic shared between the CLI script and the Vercel cron route.
- * Uses ESPN site.api.espn.com — public, no auth, full historical data.
- * PL fixtures additionally use FPL API for defensive stats (cbits, tackles, saves).
+ * Uses ESPN site.api.espn.com (PL only) + FPL API for defensive stats.
+ *
+ * Design: processes one date at a time. Each date gets its own price_history row
+ * and player_performance_history row with the correct recorded_at timestamp.
  */
 
 import { createClient } from '@supabase/supabase-js'
 
-// ESPN league slugs → competition weights
-const LEAGUES: Array<{ slug: string; weight: number; id: string; useFpl: boolean }> = [
-  { slug: 'eng.1', weight: 1.2, id: 'PL', useFpl: true },
-]
+const LEAGUE = { slug: 'eng.1', weight: 1.2, id: 'PL' }
 
 type PosBucket = 'GK' | 'DEF' | 'MID' | 'FWD'
 
@@ -29,7 +28,6 @@ function fplElementTypeToPos(elementType: number): PosBucket {
   return 'FWD'
 }
 
-// ESPN-only proxy multiplier (non-PL fixtures): goal contributions + shots on target.
 function espnProxyMultiplier(goals: number, assists: number, shotsOnTarget: number): number {
   const contributions = goals + assists + shotsOnTarget * 0.3
   if (contributions >= 3)   return 1.3
@@ -38,21 +36,19 @@ function espnProxyMultiplier(goals: number, assists: number, shotsOnTarget: numb
   return 0.9
 }
 
-// FPL-based multiplier (PL fixtures only): position-aware defensive contribution score.
 function fplMultiplier(
   pos: PosBucket,
   goals: number,
   assists: number,
   cleanSheet: boolean,
   goalsConceded: number,
-  cbi: number,       // clearances_blocks_interceptions
+  cbi: number,
   tackles: number,
   saves: number,
   yellowCards: number,
   redCards: number,
 ): number {
   let score = goals * 3 + assists * 1.5
-
   if (pos === 'GK') {
     if (cleanSheet) score += 4
     score -= goalsConceded * 0.5
@@ -65,10 +61,7 @@ function fplMultiplier(
     if (cleanSheet) score += 1
     score += cbi * 0.1 + tackles * 0.1
   }
-  // FWD: goals + assists only
-
   score -= yellowCards * 1 + redCards * 3
-
   if (score >= 4)   return 1.3
   if (score >= 2)   return 1.1
   if (score >= 0.5) return 1.0
@@ -84,7 +77,7 @@ type EspnPlayerStats = {
 }
 
 export type FplStats = {
-  elementType: number   // 1=GK 2=DEF 3=MID 4=FWD
+  elementType: number
   round: number
   clearancesBlocksInterceptions: number
   tackles: number
@@ -102,7 +95,6 @@ export function computePerformanceDelta(
   subbedInMinute: number,
   teamScore: number,
   oppScore: number,
-  competitionWeight: number,
   fplStats?: FplStats,
 ): { delta: number; rawPoints: number } {
   const pos     = fplStats ? fplElementTypeToPos(fplStats.elementType) : positionBucket(posAbbr)
@@ -111,31 +103,23 @@ export function computePerformanceDelta(
   const yellows = stats.yellowCards
   const reds    = stats.redCards
 
-  // Derive minutes played
   let minutes: number
-  if (!starter && !subbedIn) {
-    minutes = 0
-  } else if (starter && !subbedOut) {
-    minutes = 90
-  } else if (starter && subbedOut) {
-    minutes = subbedOutMinute > 0 ? subbedOutMinute : 60
-  } else {
-    minutes = subbedOutMinute > 0
-      ? subbedOutMinute - subbedInMinute
-      : 90 - subbedInMinute
-  }
+  if (!starter && !subbedIn)      minutes = 0
+  else if (starter && !subbedOut) minutes = 90
+  else if (starter && subbedOut)  minutes = subbedOutMinute > 0 ? subbedOutMinute : 60
+  else minutes = subbedOutMinute > 0 ? subbedOutMinute - subbedInMinute : 90 - subbedInMinute
 
   if (minutes === 0) return { delta: 0, rawPoints: 0 }
 
-  const won  = teamScore > oppScore
-  const drew = teamScore === oppScore
+  const won      = teamScore > oppScore
+  const drew     = teamScore === oppScore
   const cleanSheet = oppScore === 0
 
-  const goalPts: Record<PosBucket, number>   = { GK: 8, DEF: 6, MID: 4, FWD: 5 }
+  const goalPts:  Record<PosBucket, number> = { GK: 8, DEF: 6, MID: 4, FWD: 5 }
   const assistPts: Record<PosBucket, number> = { GK: 3, DEF: 3, MID: 3, FWD: 3 }
-  const csPts: Record<PosBucket, number>     = { GK: 4, DEF: 3, MID: 1, FWD: 0 }
-  const winPts: Record<PosBucket, number>    = { GK: 2, DEF: 2, MID: 1, FWD: 1 }
-  const lossPts: Record<PosBucket, number>   = { GK: -2, DEF: -2, MID: -1, FWD: -1 }
+  const csPts:    Record<PosBucket, number> = { GK: 4, DEF: 3, MID: 1, FWD: 0 }
+  const winPts:   Record<PosBucket, number> = { GK: 2, DEF: 2, MID: 1, FWD: 1 }
+  const lossPts:  Record<PosBucket, number> = { GK: -2, DEF: -2, MID: -1, FWD: -1 }
 
   let points = 0
   points += goals   * goalPts[pos]
@@ -149,35 +133,21 @@ export function computePerformanceDelta(
   else if (minutes < 60) points -= 0.5
 
   const multiplier = fplStats
-    ? fplMultiplier(
-        pos,
-        goals,
-        assists,
-        cleanSheet,
-        fplStats.goalsConceded,
-        fplStats.clearancesBlocksInterceptions,
-        fplStats.tackles,
-        fplStats.saves,
-        yellows,
-        reds,
-      )
+    ? fplMultiplier(pos, goals, assists, cleanSheet, fplStats.goalsConceded,
+        fplStats.clearancesBlocksInterceptions, fplStats.tackles, fplStats.saves, yellows, reds)
     : espnProxyMultiplier(goals, assists, stats.shotsOnTarget)
 
   points *= multiplier
 
   const rawPoints = Math.round(points * 100) / 100
-  // Cap per-match price delta at ±5% to prevent runaway compounding across fixtures
-  const rawDelta = (points / 10) * competitionWeight
+  // Cap per-match price delta at ±5%
+  const rawDelta = (points / 10) * LEAGUE.weight
   const delta    = Math.max(-0.05, Math.min(0.05, rawDelta))
   return { delta, rawPoints }
 }
 
 function normaliseName(name: string): string {
-  return name
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .trim()
+  return name.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
 }
 
 function sleep(ms: number): Promise<void> {
@@ -209,7 +179,6 @@ async function fetchFplBootstrap(): Promise<Map<string, FplPlayerEntry>> {
   return nameMap
 }
 
-// Cache of fplId → per-GW history (fetched lazily, one per matched PL player)
 const fplHistoryCache = new Map<number, Array<{ round: number; clearances_blocks_interceptions: number; tackles: number; saves: number; goals_conceded: number }>>()
 
 async function fetchFplGwStats(fplId: number, round: number): Promise<FplStats | null> {
@@ -229,13 +198,212 @@ async function fetchFplGwStats(fplId: number, round: number): Promise<FplStats |
   const gw = history.find(h => h.round === round)
   if (!gw) return null
   return {
-    elementType: 0, // filled by caller
+    elementType: 0,
     round,
     clearancesBlocksInterceptions: gw.clearances_blocks_interceptions,
     tackles: gw.tackles,
     saves: gw.saves,
     goalsConceded: gw.goals_conceded,
   }
+}
+
+// Determine the current FPL round by sampling one player's history
+async function fetchCurrentFplRound(fplByName: Map<string, FplPlayerEntry>): Promise<number | null> {
+  const sample = fplByName.values().next().value as FplPlayerEntry | undefined
+  if (!sample) return null
+  try {
+    const res = await fetch(`https://fantasy.premierleague.com/api/element-summary/${sample.id}/`, {
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+    })
+    if (!res.ok) return null
+    const data = await res.json() as { history: Array<{ round: number; clearances_blocks_interceptions: number; tackles: number; saves: number; goals_conceded: number }> }
+    fplHistoryCache.set(sample.id, data.history)
+    if (data.history.length > 0) return data.history[data.history.length - 1].round
+  } catch {}
+  return null
+}
+
+// Process all completed PL fixtures on a single date.
+// Returns per-player results: delta, stats, match data — does NOT write to DB.
+type MatchResult = {
+  playerId: string
+  delta: number
+  rawPoints: number
+  priceAfter: number
+  priceBefore: number
+  opponent: string
+  result: string
+  goals: number
+  assists: number
+  minutes: number
+  cleanSheet: boolean
+  yellowCard: boolean
+  redCard: boolean
+  shotsOnTarget: number
+  tackles: number
+  saves: number
+  goalsConceded: number
+  cbits: number
+}
+
+async function processDate(
+  dateStr: string,
+  playerByName: Map<string, { id: string; name: string; price: number; status: string }>,
+  fplByName: Map<string, FplPlayerEntry>,
+  currentFplRound: number | null,
+  log: boolean,
+): Promise<{ matches: MatchResult[]; seenIds: Set<string>; fixturesProcessed: number }> {
+  const espnDate = dateStr.replace(/-/g, '')
+  const matches: MatchResult[] = []
+  const seenIds = new Set<string>()
+  let fixturesProcessed = 0
+
+  const scoreboardRes = await fetch(
+    `https://site.api.espn.com/apis/site/v2/sports/soccer/${LEAGUE.slug}/scoreboard?dates=${espnDate}`,
+    { headers: { 'Accept-Encoding': 'gzip' } }
+  )
+  if (!scoreboardRes.ok) return { matches, seenIds, fixturesProcessed }
+
+  const scoreboard = await scoreboardRes.json() as { events?: unknown[] }
+  const events = (scoreboard.events ?? []) as Array<{ id: string; status: { type: { completed: boolean } } }>
+  const completedEvents = events.filter(e => e.status.type.completed)
+
+  if (log && completedEvents.length > 0) {
+    console.log(`  ${dateStr}: ${completedEvents.length} completed PL fixture(s)`)
+  }
+
+  // Accumulate per-player delta within this date (a player plays only once per day)
+  const dayDeltas = new Map<string, MatchResult>()
+
+  for (const event of completedEvents) {
+    await sleep(100)
+    const summaryRes = await fetch(
+      `https://site.api.espn.com/apis/site/v2/sports/soccer/${LEAGUE.slug}/summary?event=${event.id}`,
+      { headers: { 'Accept-Encoding': 'gzip' } }
+    )
+    if (!summaryRes.ok) continue
+
+    const summary = await summaryRes.json() as { rosters?: unknown[]; header?: unknown; keyEvents?: unknown[] }
+
+    const header = summary.header as {
+      competitions?: Array<{ competitors: Array<{ homeAway: string; score: string; team: { displayName: string } }> }>
+    } | undefined
+    const competitors = header?.competitions?.[0]?.competitors ?? []
+    const homeTeam  = competitors.find(c => c.homeAway === 'home')
+    const awayTeam  = competitors.find(c => c.homeAway === 'away')
+    const homeScore = parseInt(homeTeam?.score ?? '0', 10)
+    const awayScore = parseInt(awayTeam?.score ?? '0', 10)
+    const homeTeamName = homeTeam?.team?.displayName ?? ''
+    const awayTeamName = awayTeam?.team?.displayName ?? ''
+
+    const subOutMinute = new Map<string, number>()
+    const subInMinute  = new Map<string, number>()
+    const keyEvents = (summary.keyEvents ?? []) as Array<{
+      type: { type: string }; clock?: { displayValue: string }; participants?: Array<{ athlete: { id: string } }>
+    }>
+    for (const ke of keyEvents) {
+      if (ke.type.type !== 'substitution') continue
+      const minute = parseInt((ke.clock?.displayValue ?? '0').replace("'", ''), 10) || 0
+      const parts  = ke.participants ?? []
+      if (parts[0]) subInMinute.set(parts[0].athlete.id, minute)
+      if (parts[1]) subOutMinute.set(parts[1].athlete.id, minute)
+    }
+
+    const rosters = (summary.rosters ?? []) as Array<{
+      homeAway: string
+      roster: Array<{
+        athlete: { id: string; fullName: string }
+        position: { abbreviation: string }
+        starter: boolean; subbedIn: boolean; subbedOut: boolean
+        stats: Array<{ name: string; value: number }>
+      }>
+    }>
+
+    let matched = 0
+    for (const teamRoster of rosters) {
+      const isHome    = teamRoster.homeAway === 'home'
+      const teamScore = isHome ? homeScore : awayScore
+      const oppScore  = isHome ? awayScore : homeScore
+      const opponent  = isHome ? awayTeamName : homeTeamName
+
+      for (const rp of teamRoster.roster) {
+        if (!rp.starter && !rp.subbedIn) continue
+
+        const dbPlayer = playerByName.get(normaliseName(rp.athlete.fullName))
+        if (!dbPlayer) continue
+        seenIds.add(dbPlayer.id)
+
+        const statMap: Record<string, number> = {}
+        for (const s of rp.stats) statMap[s.name] = s.value
+        const espnStats: EspnPlayerStats = {
+          totalGoals:    statMap['totalGoals']    ?? 0,
+          goalAssists:   statMap['goalAssists']   ?? 0,
+          yellowCards:   statMap['yellowCards']   ?? 0,
+          redCards:      statMap['redCards']      ?? 0,
+          shotsOnTarget: statMap['shotsOnTarget'] ?? 0,
+        }
+
+        const athleteId     = rp.athlete.id
+        const subbedOutMin  = subOutMinute.get(athleteId) ?? 0
+        const subbedInMin   = subInMinute.get(athleteId)  ?? 0
+
+        let fplStats: FplStats | undefined
+        if (currentFplRound !== null) {
+          const fplEntry = fplByName.get(normaliseName(rp.athlete.fullName))
+          if (fplEntry) {
+            await sleep(50)
+            const gwStats = await fetchFplGwStats(fplEntry.id, currentFplRound)
+            if (gwStats) fplStats = { ...gwStats, elementType: fplEntry.elementType }
+          }
+        }
+
+        const { delta, rawPoints } = computePerformanceDelta(
+          espnStats, rp.position.abbreviation,
+          rp.starter, rp.subbedOut, rp.subbedIn,
+          subbedOutMin, subbedInMin,
+          teamScore, oppScore, fplStats,
+        )
+
+        const minutes = (() => {
+          if (!rp.starter && !rp.subbedIn) return 0
+          if (rp.starter && !rp.subbedOut) return 90
+          if (rp.starter) return subbedOutMin || 60
+          return subbedOutMin > 0 ? subbedOutMin - subbedInMin : 90 - subbedInMin
+        })()
+
+        const won  = teamScore > oppScore
+        const drew = teamScore === oppScore
+
+        // A player can only play once per day — overwrite if same day (shouldn't happen)
+        dayDeltas.set(dbPlayer.id, {
+          playerId:       dbPlayer.id,
+          delta,
+          rawPoints,
+          priceAfter:     0, // filled after price update
+          priceBefore:    Number(dbPlayer.price),
+          opponent,
+          result:         `${teamScore}-${oppScore} ${won ? 'W' : drew ? 'D' : 'L'}`,
+          goals:          espnStats.totalGoals,
+          assists:        espnStats.goalAssists,
+          minutes,
+          cleanSheet:     oppScore === 0,
+          yellowCard:     espnStats.yellowCards > 0,
+          redCard:        espnStats.redCards > 0,
+          shotsOnTarget:  espnStats.shotsOnTarget,
+          tackles:        fplStats?.tackles ?? 0,
+          saves:          fplStats?.saves   ?? 0,
+          goalsConceded:  fplStats?.goalsConceded ?? 0,
+          cbits:          fplStats?.clearancesBlocksInterceptions ?? 0,
+        })
+        matched++
+      }
+    }
+    if (log) console.log(`    ${homeTeamName} vs ${awayTeamName}: ${matched} PLX players matched`)
+    fixturesProcessed++
+  }
+
+  matches.push(...dayDeltas.values())
+  return { matches, seenIds, fixturesProcessed }
 }
 
 export async function runUpdate(options: {
@@ -249,10 +417,9 @@ export async function runUpdate(options: {
   if (!supabaseUrl || !serviceRoleKey) throw new Error('Missing Supabase credentials')
 
   const supabase = createClient(supabaseUrl, serviceRoleKey)
-  const log = options.verbose !== false
+  const log      = options.verbose !== false
 
-  // Build the date window to scan. The cron fires at midnight UTC, so "today"
-  // has no completed fixtures yet. We scan yesterday + the day before to catch
+  // The cron fires at midnight UTC. Scan yesterday + 2 days ago to catch
   // both single-day midweek fixtures and double-matchday GW weekends.
   const datesToScan: string[] = options.targetDate
     ? [options.targetDate]
@@ -261,351 +428,130 @@ export async function runUpdate(options: {
         new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
       ]
 
-  if (log) console.log(`Running price update for dates: ${datesToScan.join(', ')}`)
+  if (log) console.log(`Running price update for: ${datesToScan.join(', ')}`)
 
-  // Load all players from DB
   const { data: players, error: playersError } = await supabase
     .from('players')
     .select('id, name, price, status')
-
   if (playersError) throw playersError
   if (log) console.log(`${players.length} players loaded`)
 
-  // Build name lookup: normalised full name → player row
   const playerByName = new Map<string, typeof players[0]>()
-  for (const p of players) {
-    playerByName.set(normaliseName(p.name), p)
-  }
+  for (const p of players) playerByName.set(normaliseName(p.name), p)
 
-  // FPL bootstrap: name → fplId (PL players only, used for defensive stats)
   const fplByName = await fetchFplBootstrap()
-  if (log) console.log(`FPL bootstrap: ${fplByName.size} players loaded`)
+  if (log) console.log(`FPL bootstrap: ${fplByName.size} players`)
 
-  let currentFplRound: number | null = null
+  const currentFplRound = await fetchCurrentFplRound(fplByName)
+  if (log) console.log(`FPL current round: ${currentFplRound ?? 'unknown'}`)
 
-  // Tracks players seen in any completed fixture — used to clear stale injury status
-  const seenPlayerIds = new Set<string>()
+  // Live price map — updated after each date so each day builds on the previous
+  const livePrice = new Map<string, number>()
+  for (const p of players) livePrice.set(p.id, Number(p.price))
 
-  // Accumulate per-player deltas across all dates + leagues
-  type PlayerEntry = {
-    totalDelta: number
-    bestWeight: number
-    bestStats: EspnPlayerStats
-    bestIsHome: boolean
-    bestTeamScore: number
-    bestOppScore: number
-    bestOpponent: string
-    bestLeagueId: string
-    bestStarter: boolean
-    bestSubbedOut: boolean
-    bestSubbedIn: boolean
-    bestSubbedOutMinute: number
-    bestSubbedInMinute: number
-    bestPosAbbr: string
-    rawPoints: number
-    bestFplTackles: number
-    bestFplSaves: number
-    bestFplGoalsConceded: number
-    bestFplCbits: number
-  }
-  const playerDeltas = new Map<string, PlayerEntry>()
-  let fixturesProcessed = 0
+  const allSeenIds    = new Set<string>()
+  let totalUpdated    = 0
+  let totalErrors     = 0
+  let totalFixtures   = 0
 
   for (const dateStr of datesToScan) {
-    const espnDate = dateStr.replace(/-/g, '')
-    if (log) console.log(`Scanning ${dateStr}...`)
-
-  for (const league of LEAGUES) {
-    const scoreboardRes = await fetch(
-      `https://site.api.espn.com/apis/site/v2/sports/soccer/${league.slug}/scoreboard?dates=${espnDate}`,
-      { headers: { 'Accept-Encoding': 'gzip' } }
-    )
-    if (!scoreboardRes.ok) continue
-    const scoreboard = await scoreboardRes.json() as { events?: unknown[] }
-    const events = (scoreboard.events ?? []) as Array<{
-      id: string
-      status: { type: { completed: boolean } }
-    }>
-
-    const completedEvents = events.filter(e => e.status.type.completed)
-    if (log && completedEvents.length > 0) {
-      console.log(`  ${league.id}: ${completedEvents.length} completed fixture(s)`)
-    }
-
-    for (const event of completedEvents) {
-      await sleep(100)
-      const summaryRes = await fetch(
-        `https://site.api.espn.com/apis/site/v2/sports/soccer/${league.slug}/summary?event=${event.id}`,
-        { headers: { 'Accept-Encoding': 'gzip' } }
-      )
-      if (!summaryRes.ok) continue
-
-      const summary = await summaryRes.json() as {
-        rosters?: unknown[]
-        header?: unknown
-        keyEvents?: unknown[]
-      }
-
-      // Extract score
-      const header = summary.header as {
-        competitions?: Array<{
-          competitors: Array<{ homeAway: string; score: string; team: { displayName: string } }>
-        }>
-      } | undefined
-      const competitors = header?.competitions?.[0]?.competitors ?? []
-      const homeTeam = competitors.find(c => c.homeAway === 'home')
-      const awayTeam = competitors.find(c => c.homeAway === 'away')
-      const homeScore = parseInt(homeTeam?.score ?? '0', 10)
-      const awayScore = parseInt(awayTeam?.score ?? '0', 10)
-
-      // Build sub minute map from keyEvents: athleteId → { outMinute, inMinute }
-      const subOutMinute = new Map<string, number>()
-      const subInMinute  = new Map<string, number>()
-      const keyEvents = (summary.keyEvents ?? []) as Array<{
-        type: { type: string }
-        clock?: { displayValue: string }
-        participants?: Array<{ athlete: { id: string } }>
-      }>
-      for (const ke of keyEvents) {
-        if (ke.type.type !== 'substitution') continue
-        const minute = parseInt((ke.clock?.displayValue ?? '0').replace("'", ''), 10) || 0
-        const parts  = ke.participants ?? []
-        if (parts[0]) subInMinute.set(parts[0].athlete.id, minute)   // player coming on
-        if (parts[1]) subOutMinute.set(parts[1].athlete.id, minute)  // player going off
-      }
-
-      const rosters = (summary.rosters ?? []) as Array<{
-        homeAway: string
-        team: { displayName: string }
-        roster: Array<{
-          athlete: { id: string; fullName: string }
-          position: { abbreviation: string }
-          starter: boolean
-          subbedIn: boolean
-          subbedOut: boolean
-          stats: Array<{ name: string; value: number }>
-        }>
-      }>
-
-      const homeTeamName = homeTeam?.team?.displayName ?? ''
-      const awayTeamName = awayTeam?.team?.displayName ?? ''
-
-      // For PL fixtures, determine current FPL round once per scoreboard pass
-      if (league.useFpl && currentFplRound === null) {
-        // Use the most recent completed GW: find any PL player and check their latest history round
-        const sampleFplEntry = fplByName.values().next().value as FplPlayerEntry | undefined
-        if (sampleFplEntry) {
-          try {
-            const res = await fetch(`https://fantasy.premierleague.com/api/element-summary/${sampleFplEntry.id}/`, {
-              headers: { 'User-Agent': 'Mozilla/5.0' },
-            })
-            if (res.ok) {
-              const data = await res.json() as { history: Array<{ round: number }> }
-              fplHistoryCache.set(sampleFplEntry.id, data.history as Array<{ round: number; clearances_blocks_interceptions: number; tackles: number; saves: number; goals_conceded: number }>)
-              const history = data.history
-              if (history.length > 0) currentFplRound = history[history.length - 1].round
-            }
-          } catch {}
-        }
-        if (log) console.log(`  FPL current round: ${currentFplRound ?? 'unknown'}`)
-      }
-
-      let matched = 0
-      for (const teamRoster of rosters) {
-        const isHome    = teamRoster.homeAway === 'home'
-        const teamScore = isHome ? homeScore : awayScore
-        const oppScore  = isHome ? awayScore : homeScore
-        const opponent  = isHome ? awayTeamName : homeTeamName
-
-        for (const rosterPlayer of teamRoster.roster) {
-          if (!rosterPlayer.starter && !rosterPlayer.subbedIn) continue
-
-          const dbPlayer = playerByName.get(normaliseName(rosterPlayer.athlete.fullName))
-          if (!dbPlayer) continue
-          seenPlayerIds.add(dbPlayer.id)
-
-          const statMap: Record<string, number> = {}
-          for (const s of rosterPlayer.stats) statMap[s.name] = s.value
-
-          const espnStats: EspnPlayerStats = {
-            totalGoals:    statMap['totalGoals']    ?? 0,
-            goalAssists:   statMap['goalAssists']   ?? 0,
-            yellowCards:   statMap['yellowCards']   ?? 0,
-            redCards:      statMap['redCards']      ?? 0,
-            shotsOnTarget: statMap['shotsOnTarget'] ?? 0,
-          }
-
-          const athleteId        = rosterPlayer.athlete.id
-          const subbedOutMinute  = subOutMinute.get(athleteId) ?? 0
-          const subbedInMinute   = subInMinute.get(athleteId)  ?? 0
-
-          // For PL, try to fetch FPL defensive stats
-          let fplStats: FplStats | undefined
-          if (league.useFpl && currentFplRound !== null) {
-            const fplEntry = fplByName.get(normaliseName(rosterPlayer.athlete.fullName))
-            if (fplEntry) {
-              await sleep(50)
-              const gwStats = await fetchFplGwStats(fplEntry.id, currentFplRound)
-              if (gwStats) {
-                fplStats = { ...gwStats, elementType: fplEntry.elementType }
-              }
-            }
-          }
-
-          const { delta, rawPoints } = computePerformanceDelta(
-            espnStats,
-            rosterPlayer.position.abbreviation,
-            rosterPlayer.starter,
-            rosterPlayer.subbedOut,
-            rosterPlayer.subbedIn,
-            subbedOutMinute,
-            subbedInMinute,
-            teamScore,
-            oppScore,
-            league.weight,
-            fplStats,
-          )
-
-          const existing = playerDeltas.get(dbPlayer.id)
-          if (!existing) {
-            playerDeltas.set(dbPlayer.id, {
-              totalDelta: delta, bestWeight: league.weight,
-              bestStats: espnStats, bestIsHome: isHome,
-              bestTeamScore: teamScore, bestOppScore: oppScore,
-              bestOpponent: opponent,
-              bestLeagueId: league.id,
-              bestStarter: rosterPlayer.starter,
-              bestSubbedOut: rosterPlayer.subbedOut,
-              bestSubbedIn: rosterPlayer.subbedIn,
-              bestSubbedOutMinute: subbedOutMinute,
-              bestSubbedInMinute: subbedInMinute,
-              bestPosAbbr: rosterPlayer.position.abbreviation,
-              rawPoints,
-              bestFplTackles:       fplStats?.tackles       ?? 0,
-              bestFplSaves:         fplStats?.saves         ?? 0,
-              bestFplGoalsConceded: fplStats?.goalsConceded ?? 0,
-              bestFplCbits:         fplStats?.clearancesBlocksInterceptions ?? 0,
-            })
-          } else {
-            existing.totalDelta += delta
-            if (league.weight >= existing.bestWeight) {
-              existing.bestWeight          = league.weight
-              existing.bestStats           = espnStats
-              existing.bestIsHome          = isHome
-              existing.bestTeamScore       = teamScore
-              existing.bestOppScore        = oppScore
-              existing.bestOpponent        = opponent
-              existing.bestLeagueId        = league.id
-              existing.bestStarter         = rosterPlayer.starter
-              existing.bestSubbedOut       = rosterPlayer.subbedOut
-              existing.bestSubbedIn        = rosterPlayer.subbedIn
-              existing.bestSubbedOutMinute = subbedOutMinute
-              existing.bestSubbedInMinute  = subbedInMinute
-              existing.bestPosAbbr         = rosterPlayer.position.abbreviation
-              existing.rawPoints           = rawPoints
-              existing.bestFplTackles       = fplStats?.tackles       ?? 0
-              existing.bestFplSaves         = fplStats?.saves         ?? 0
-              existing.bestFplGoalsConceded = fplStats?.goalsConceded ?? 0
-              existing.bestFplCbits         = fplStats?.clearancesBlocksInterceptions ?? 0
-            }
-          }
-          matched++
-        }
-      }
-
-      if (log) console.log(`    Event ${event.id}: ${matched} PLX players matched`)
-      fixturesProcessed++
-    }
-  }
-  } // end datesToScan loop
-
-  // Apply price updates
-  let updated = 0
-  let errors  = 0
-
-  for (const [dbId, entry] of playerDeltas) {
-    const dbPlayer = players.find(p => p.id === dbId)
-    if (!dbPlayer) continue
-
-    const previousPrice  = Number(dbPlayer.price)
-    const newPrice       = Math.max(previousPrice * (1 + entry.totalDelta), 0.01)
-    const roundedPrice   = Math.round(newPrice * 100) / 100
-    const priceChange24h = Math.round((roundedPrice - previousPrice) * 100) / 100
-
-    const { error: updateError } = await supabase
-      .from('players')
-      .update({
-        price:            roundedPrice,
-        price_change_24h: priceChange24h,
-        updated_at:       new Date().toISOString(),
-      })
-      .eq('id', dbId)
-
-    if (updateError) { errors++; continue }
-
-    await supabase
+    // Skip if we already have price_history rows for this date (idempotent)
+    const dateStart = `${dateStr}T00:00:00.000Z`
+    const dateEnd   = `${dateStr}T23:59:59.999Z`
+    const { count: existing } = await supabase
       .from('price_history')
-      .insert({ player_id: dbId, price: roundedPrice })
-
-    // Performance history row
-    try {
-      const e          = entry
-      const won        = e.bestTeamScore > e.bestOppScore
-      const drew       = e.bestTeamScore === e.bestOppScore
-      const resultStr  = `${e.bestTeamScore}-${e.bestOppScore} ${won ? 'W' : drew ? 'D' : 'L'}`
-
-      await supabase.from('player_performance_history').insert({
-        player_id:             dbId,
-        price_before:          previousPrice,
-        price_after:           roundedPrice,
-        performance_delta_pct: entry.totalDelta,
-        demand_delta_pct:      null,
-        raw_points:            entry.rawPoints,
-        competition_weight:    entry.bestWeight,
-        match_data: {
-            opponent:        e.bestOpponent,
-            result:          resultStr,
-            goals:           e.bestStats.totalGoals,
-            assists:         e.bestStats.goalAssists,
-            minutes:         (() => {
-              if (!e.bestStarter && !e.bestSubbedIn) return 0
-              if (e.bestStarter && !e.bestSubbedOut) return 90
-              if (e.bestStarter) return e.bestSubbedOutMinute || 60
-              return e.bestSubbedOutMinute > 0
-                ? e.bestSubbedOutMinute - e.bestSubbedInMinute
-                : 90 - e.bestSubbedInMinute
-            })(),
-            clean_sheet:     e.bestOppScore === 0,
-            yellow_card:     e.bestStats.yellowCards > 0,
-            red_card:        e.bestStats.redCards > 0,
-            shots_on_target: e.bestStats.shotsOnTarget,
-            tackles:         e.bestFplTackles,
-            saves:           e.bestFplSaves,
-            goals_conceded:  e.bestFplGoalsConceded,
-            cbits:           e.bestFplCbits,
-          },
-      })
-    } catch (histErr) {
-      console.error(`Performance history insert failed for ${dbId}:`, histErr)
+      .select('*', { count: 'exact', head: true })
+      .gte('recorded_at', dateStart)
+      .lte('recorded_at', dateEnd)
+    if ((existing ?? 0) > 0) {
+      if (log) console.log(`${dateStr}: already processed (${existing} rows), skipping`)
+      continue
     }
 
-    updated++
+    // Build a playerByName map with live prices for this date
+    const livePlayers = new Map<string, { id: string; name: string; price: number; status: string }>()
+    for (const p of players) {
+      livePlayers.set(normaliseName(p.name), { ...p, price: livePrice.get(p.id) ?? Number(p.price) })
+    }
+
+    const { matches, seenIds, fixturesProcessed } = await processDate(
+      dateStr, livePlayers, fplByName, currentFplRound, log
+    )
+
+    for (const id of seenIds) allSeenIds.add(id)
+    totalFixtures += fixturesProcessed
+
+    if (matches.length === 0) continue
+
+    // The recorded_at for this batch = end of match day (23:00 UTC that date)
+    const recordedAt = `${dateStr}T23:00:00.000Z`
+
+    for (const m of matches) {
+      const priceBefore = livePrice.get(m.playerId) ?? m.priceBefore
+      const newPrice    = Math.max(priceBefore * (1 + m.delta), 0.01)
+      const priceAfter  = Math.round(newPrice * 100) / 100
+      const priceDiff   = Math.round((priceAfter - priceBefore) * 100) / 100
+
+      const { error: updateError } = await supabase
+        .from('players')
+        .update({ price: priceAfter, price_change_24h: priceDiff, updated_at: recordedAt })
+        .eq('id', m.playerId)
+
+      if (updateError) { totalErrors++; continue }
+
+      livePrice.set(m.playerId, priceAfter)
+
+      await supabase
+        .from('price_history')
+        .insert({ player_id: m.playerId, price: priceAfter, recorded_at: recordedAt })
+
+      try {
+        await supabase.from('player_performance_history').insert({
+          player_id:             m.playerId,
+          recorded_at:           recordedAt,
+          price_before:          priceBefore,
+          price_after:           priceAfter,
+          performance_delta_pct: m.delta,
+          demand_delta_pct:      null,
+          raw_points:            m.rawPoints,
+          competition_weight:    LEAGUE.weight,
+          match_data: {
+            opponent:        m.opponent,
+            result:          m.result,
+            goals:           m.goals,
+            assists:         m.assists,
+            minutes:         m.minutes,
+            clean_sheet:     m.cleanSheet,
+            yellow_card:     m.yellowCard,
+            red_card:        m.redCard,
+            shots_on_target: m.shotsOnTarget,
+            tackles:         m.tackles,
+            saves:           m.saves,
+            goals_conceded:  m.goalsConceded,
+            cbits:           m.cbits,
+          },
+        })
+      } catch (histErr) {
+        console.error(`Perf history insert failed for ${m.playerId}:`, histErr)
+      }
+
+      totalUpdated++
+    }
+
+    if (log) console.log(`  ${dateStr}: ${matches.length} players updated`)
   }
 
-  if (log) console.log(`\nPrice updates: ${updated} updated, ${errors} errors, ${fixturesProcessed} fixtures processed`)
+  if (log) console.log(`\nTotal: ${totalUpdated} updated, ${totalErrors} errors, ${totalFixtures} fixtures`)
 
-  // Clear stale injured/suspended status for any player who appeared in a completed fixture
-  if (seenPlayerIds.size > 0) {
-    const idsToActivate = Array.from(seenPlayerIds).filter(id => {
+  // Clear stale injury status for anyone who played
+  if (allSeenIds.size > 0) {
+    const toActivate = Array.from(allSeenIds).filter(id => {
       const p = players.find(pl => pl.id === id)
       return p && p.status !== 'active'
     })
-    if (idsToActivate.length > 0) {
-      await supabase
-        .from('players')
-        .update({ status: 'active' })
-        .in('id', idsToActivate)
-      if (log) console.log(`Status cleared: ${idsToActivate.length} players set to active`)
+    if (toActivate.length > 0) {
+      await supabase.from('players').update({ status: 'active' }).in('id', toActivate)
+      if (log) console.log(`Status cleared: ${toActivate.length} players`)
     }
   }
 
@@ -652,10 +598,10 @@ export async function runUpdate(options: {
     for (const p of affectedPlayers ?? []) {
       const netShares = volumeMap.get(p.id) ?? 0
       if (netShares === 0) continue
-      const rawPct   = netShares * NUDGE_PER_SHARE
-      const nudgePct = Math.max(-NUDGE_CAP, Math.min(NUDGE_CAP, rawPct))
-      const newPrice = Math.max(Number(p.price) * (1 + nudgePct), 0.01)
-      const rounded  = Math.round(newPrice * 100) / 100
+      const rawPct    = netShares * NUDGE_PER_SHARE
+      const nudgePct  = Math.max(-NUDGE_CAP, Math.min(NUDGE_CAP, rawPct))
+      const newPrice  = Math.max(Number(p.price) * (1 + nudgePct), 0.01)
+      const rounded   = Math.round(newPrice * 100) / 100
       const priceDiff = rounded - Number(p.price)
       await supabase
         .from('players')
@@ -681,7 +627,7 @@ export async function runUpdate(options: {
   let reverted = 0
   for (const p of allPlayers ?? []) {
     const price  = Number(p.price)
-    const anchor = Number(p.market_value ?? 0)
+    const anchor = Number(p.market_value ?? 0) / 1_000_000
     const netVol = Number(p.net_volume_7d ?? 0)
     if (anchor <= 0) continue
     if (price > anchor * REVERSION_THRESHOLD && netVol < 0) {
@@ -758,5 +704,5 @@ export async function runUpdate(options: {
   }
   if (log) console.log(`Net worth snapshots: ${(portfolios ?? []).length} users`)
 
-  return { updated, errors, dates: datesToScan, fixturesProcessed }
+  return { updated: totalUpdated, errors: totalErrors, dates: datesToScan, fixturesProcessed: totalFixtures }
 }
