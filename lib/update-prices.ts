@@ -280,17 +280,51 @@ export async function runUpdate(options: {
       const history = await fetchFplHistory(fplEl.id)
       const entry   = history.find(h => h.fixture === fixture.id)
       if (!entry) continue
-      if (entry.minutes === 0 && entry.starts === 0) continue
+      // Skip players not in the squad at all (no entry means not selected)
+      // Players with minutes=0 and starts=0 were named in squad but didn't come on — record as benched
 
       allSeenIds.add(dbPlayer.id)
 
-      const isHome   = fplEl.team === fixture.team_h
+      const isHome    = fplEl.team === fixture.team_h
       const teamScore = isHome ? fixture.team_h_score : fixture.team_a_score
       const oppScore  = isHome ? fixture.team_a_score : fixture.team_h_score
       const opponent  = isHome ? awayTeamName : homeTeamName
       const won       = teamScore > oppScore
       const drew      = teamScore === oppScore
       const pos       = fplElementTypeToPos(fplEl.element_type)
+      const benched   = entry.minutes === 0 && entry.starts === 0
+
+      if (benched) {
+        // No price change for benched players — just record the appearance
+        const priceBefore = livePrice.get(dbPlayer.id) ?? Number(dbPlayer.price)
+        try {
+          await supabase.from('player_performance_history').insert({
+            player_id:             dbPlayer.id,
+            recorded_at:           recordedAt,
+            price_before:          priceBefore,
+            price_after:           priceBefore,
+            performance_delta_pct: 0,
+            demand_delta_pct:      null,
+            raw_points:            0,
+            competition_weight:    COMPETITION_WEIGHT,
+            match_data: {
+              fixture_id: fixture.id,
+              opponent,
+              result: `${teamScore}-${oppScore} ${won ? 'W' : drew ? 'D' : 'L'}`,
+              benched: true,
+              minutes: 0,
+              goals: 0, assists: 0, own_goals: 0,
+              penalties_missed: 0, penalties_saved: 0,
+              clean_sheet: false, yellow_card: false, red_card: false,
+              tackles: 0, saves: 0, goals_conceded: 0, cbits: 0,
+              recoveries: 0, xG: 0, xA: 0,
+            },
+          })
+        } catch { /* non-blocking */ }
+        matched++
+        totalUpdated++
+        continue
+      }
 
       const { delta, rawPoints } = computePerformanceDelta(
         pos,

@@ -169,7 +169,6 @@ for (const fixture of finished) {
 
     const entry = historyCache.get(fplEl.id).find(h => h.fixture === fixture.id)
     if (!entry) continue
-    if (entry.minutes === 0 && entry.starts === 0) continue
 
     seenPlayerIds.add(dbPlayer.id)
 
@@ -180,6 +179,37 @@ for (const fixture of finished) {
     const won       = teamScore > oppScore
     const drew      = teamScore === oppScore
     const pos       = fplPos(fplEl.element_type)
+    const benched   = entry.minutes === 0 && entry.starts === 0
+
+    if (benched) {
+      const priceBefore = livePrice.get(dbPlayer.id) ?? Number(dbPlayer.price)
+      const { error: pphErr } = await sb.from('player_performance_history').insert({
+        player_id:             dbPlayer.id,
+        recorded_at:           recordedAt,
+        price_before:          priceBefore,
+        price_after:           priceBefore,
+        performance_delta_pct: 0,
+        demand_delta_pct:      null,
+        raw_points:            0,
+        competition_weight:    WEIGHT,
+        match_data: {
+          fixture_id: fixture.id,
+          opponent,
+          result: `${teamScore}-${oppScore} ${won ? 'W' : drew ? 'D' : 'L'}`,
+          benched: true,
+          minutes: 0,
+          goals: 0, assists: 0, own_goals: 0,
+          penalties_missed: 0, penalties_saved: 0,
+          clean_sheet: false, yellow_card: false, red_card: false,
+          tackles: 0, saves: 0, goals_conceded: 0, cbits: 0,
+          recoveries: 0, xG: 0, xA: 0,
+        },
+      })
+      if (pphErr) console.error(`\n  bench row error ${dbPlayer.id}:`, pphErr.message)
+      matched++
+      totalUpdated++
+      continue
+    }
 
     const { delta, rawPoints } = computeDelta(
       pos, entry.goals_scored, entry.assists,

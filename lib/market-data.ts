@@ -113,6 +113,7 @@ export type ChartPoint = { label: string; price: number }
 export type PerformanceMatchData = {
   opponent: string
   result: string
+  benched?: boolean
   goals: number
   assists: number
   minutes: number

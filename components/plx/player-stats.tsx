@@ -183,201 +183,208 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
               const priceDelta  = row.price_after - row.price_before
               const positive    = priceDelta >= 0
               const m           = row.match_data
+              const benched     = m?.benched ?? false
               const resultColor = m?.result?.endsWith('W') ? 'text-gain' : m?.result?.endsWith('L') ? 'text-loss' : 'text-muted-foreground'
+              const dash        = <span className="text-muted-foreground/40">—</span>
 
               return (
-                <tr key={row.id} className="border-b border-border/60 last:border-0">
+                <tr key={row.id} className={cn('border-b border-border/60 last:border-0', benched && 'opacity-40 italic')}>
 
-                  {/* Always */}
+                  {/* DATE */}
                   <td className={cn(td,'text-xs text-muted-foreground')}>{formatDate(row.recorded_at)}</td>
+
+                  {/* OPPONENT */}
                   <td className={td}>
                     <span className="text-foreground">{m?.opponent ?? '—'}</span>
                     {m?.result && <span className={cn('ml-2 text-xs', resultColor)}>{m.result}</span>}
+                    {benched && <span className="ml-2 not-italic font-mono text-[9px] tracking-widest text-muted-foreground border border-border/60 px-1 rounded">BENCH</span>}
                   </td>
-                  <td className={cn(td,'text-right',
-                    (m?.minutes ?? 0) >= 88 ? 'text-foreground' :
-                    (m?.minutes ?? 0) > 0   ? 'text-muted-foreground' :
-                    'text-muted-foreground/50'
-                  )}>
-                    {m?.minutes ?? 0}
+
+                  {/* MIN */}
+                  <td className={cn(td,'text-right')}>
+                    {benched ? dash : (m?.minutes ?? 0) >= 88
+                      ? <span className="text-foreground">{m!.minutes}</span>
+                      : (m?.minutes ?? 0) > 0
+                        ? <span className="text-muted-foreground">{m!.minutes}</span>
+                        : <span className="text-muted-foreground/50">0</span>}
                   </td>
-                  {/* Cards always primary — minute unavailable from FPL */}
-                  <td className={cn(td,'text-right', m?.yellow_card ? 'text-yellow-400 font-semibold' : 'text-muted-foreground/40')}>
-                    {m?.yellow_card ? '1' : '—'}
+
+                  {/* YC */}
+                  <td className={cn(td,'text-right', !benched && m?.yellow_card ? 'text-yellow-400 font-semibold' : 'text-muted-foreground')}>
+                    {benched ? dash : m?.yellow_card ? '1' : '—'}
                   </td>
-                  <td className={cn(td,'text-right', m?.red_card ? 'text-loss font-semibold' : 'text-muted-foreground/40')}>
-                    {m?.red_card ? '1' : '—'}
+
+                  {/* RC */}
+                  <td className={cn(td,'text-right', !benched && m?.red_card ? 'text-loss font-semibold' : 'text-muted-foreground')}>
+                    {benched ? dash : m?.red_card ? '1' : '—'}
                   </td>
 
                   {/* GK primary */}
                   {pos === 'GK' && <>
-                    <td className={cn(td,'text-right', m?.clean_sheet ? 'text-gain font-semibold' : 'text-muted-foreground')}>
-                      {m?.clean_sheet ? '✓' : '—'}
+                    <td className={cn(td,'text-right', !benched && m?.clean_sheet ? 'text-gain font-semibold' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.clean_sheet ? '✓' : '—'}
                     </td>
-                    <td className={cn(td,'text-right', (m?.saves ?? 0) > 0 ? 'text-gain' : 'text-muted-foreground')}>
-                      {m?.saves ?? 0}
+                    <td className={cn(td,'text-right', !benched && (m?.goals_conceded ?? 0) > 0 ? 'text-loss' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.goals_conceded ?? 0}
                     </td>
-                    <td className={cn(td,'text-right', (m?.goals_conceded ?? 0) > 0 ? 'text-loss' : 'text-muted-foreground')}>
-                      {m?.goals_conceded ?? 0}
+                    <td className={cn(td,'text-right', !benched && (m?.saves ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.saves ?? 0}
                     </td>
                     <td className={cn(td,'text-right',
+                      benched ? 'text-muted-foreground' :
                       penSavedDisplay(m) === 'n/a' ? 'text-muted-foreground/40' :
                       Number(penSavedDisplay(m)) > 0 ? 'text-gain font-semibold' : 'text-muted-foreground'
                     )}>
-                      {penSavedDisplay(m)}
+                      {benched ? dash : penSavedDisplay(m)}
                     </td>
-                    <td className={cn(td,'text-right', (m?.xA ?? 0) > 0 ? 'text-gain' : 'text-muted-foreground')}>
-                      {fmt1(m?.xA ?? 0)}
+                    <td className={cn(td,'text-right', !benched && (m?.xA ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : fmt1(m?.xA ?? 0)}
+                    </td>
+                  </>}
+                  {expanded && pos === 'GK' && <>
+                    <td className={cn(td,'text-right', !benched && (m?.goals ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.goals ?? 0}
+                    </td>
+                    <td className={cn(td,'text-right', !benched && (m?.assists ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.assists ?? 0}
+                    </td>
+                    <td className={cn(td,'text-right', !benched && (m?.cbits ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.cbits ?? 0}
+                    </td>
+                    <td className={cn(td,'text-right', !benched && (m?.recoveries ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.recoveries ?? 0}
+                    </td>
+                    <td className={cn(td,'text-right', !benched && (m?.own_goals ?? 0) > 0 ? 'text-loss font-semibold' : 'text-muted-foreground')}>
+                      {benched ? dash : (m?.own_goals ?? 0) > 0 ? m!.own_goals : '—'}
                     </td>
                   </>}
 
                   {/* DEF primary */}
                   {pos === 'DEF' && <>
-                    <td className={cn(td,'text-right', (m?.goals ?? 0) > 0 ? 'text-gain font-semibold' : 'text-muted-foreground')}>
-                      {m?.goals ?? 0}
+                    <td className={cn(td,'text-right', !benched && (m?.goals ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.goals ?? 0}
                     </td>
-                    <td className={cn(td,'text-right', (m?.assists ?? 0) > 0 ? 'text-gain font-semibold' : 'text-muted-foreground')}>
-                      {m?.assists ?? 0}
+                    <td className={cn(td,'text-right', !benched && (m?.assists ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.assists ?? 0}
                     </td>
-                    <td className={cn(td,'text-right', m?.clean_sheet ? 'text-gain font-semibold' : 'text-muted-foreground')}>
-                      {m?.clean_sheet ? '✓' : '—'}
+                    <td className={cn(td,'text-right', !benched && m?.clean_sheet ? 'text-gain font-semibold' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.clean_sheet ? '✓' : '—'}
                     </td>
-                    <td className={cn(td,'text-right', (m?.goals_conceded ?? 0) > 0 ? 'text-loss' : 'text-muted-foreground')}>
-                      {m?.goals_conceded ?? 0}
+                    <td className={cn(td,'text-right', !benched && (m?.goals_conceded ?? 0) > 0 ? 'text-loss' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.goals_conceded ?? 0}
                     </td>
-                    <td className={cn(td,'text-right', (m?.cbits ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
-                      {m?.cbits ?? 0}
+                    <td className={cn(td,'text-right', !benched && (m?.cbits ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.cbits ?? 0}
                     </td>
-                    <td className={cn(td,'text-right', (m?.tackles ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
-                      {m?.tackles ?? 0}
+                    <td className={cn(td,'text-right', !benched && (m?.tackles ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.tackles ?? 0}
                     </td>
-                    <td className={cn(td,'text-right', (m?.recoveries ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
-                      {m?.recoveries ?? 0}
+                    <td className={cn(td,'text-right', !benched && (m?.recoveries ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.recoveries ?? 0}
                     </td>
                   </>}
-
-                  {/* DEF expanded */}
                   {expanded && pos === 'DEF' && <>
-                    <td className={cn(td,'text-right', (m?.xG ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
-                      {fmt1(m?.xG ?? 0)}
+                    <td className={cn(td,'text-right', !benched && (m?.xG ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : fmt1(m?.xG ?? 0)}
                     </td>
-                    <td className={cn(td,'text-right', (m?.xA ?? 0) > 0 ? 'text-gain' : 'text-muted-foreground')}>
-                      {fmt1(m?.xA ?? 0)}
+                    <td className={cn(td,'text-right', !benched && (m?.xA ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : fmt1(m?.xA ?? 0)}
                     </td>
                     <td className={cn(td,'text-right',
+                      benched ? 'text-muted-foreground' :
                       penMissedDisplay(m) === 'n/a' ? 'text-muted-foreground/40' :
                       Number(penMissedDisplay(m)) > 0 ? 'text-loss font-semibold' : 'text-muted-foreground'
                     )}>
-                      {penMissedDisplay(m)}
+                      {benched ? dash : penMissedDisplay(m)}
                     </td>
                   </>}
 
                   {/* FWD primary */}
                   {pos === 'FWD' && <>
-                    <td className={cn(td,'text-right', (m?.goals ?? 0) > 0 ? 'text-gain font-semibold' : 'text-muted-foreground')}>
-                      {m?.goals ?? 0}
+                    <td className={cn(td,'text-right', !benched && (m?.goals ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.goals ?? 0}
                     </td>
-                    <td className={cn(td,'text-right', (m?.assists ?? 0) > 0 ? 'text-gain font-semibold' : 'text-muted-foreground')}>
-                      {m?.assists ?? 0}
+                    <td className={cn(td,'text-right', !benched && (m?.assists ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.assists ?? 0}
                     </td>
-                    <td className={cn(td,'text-right', (m?.xG ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
-                      {fmt1(m?.xG ?? 0)}
+                    <td className={cn(td,'text-right', !benched && (m?.xG ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : fmt1(m?.xG ?? 0)}
                     </td>
-                    <td className={cn(td,'text-right', (m?.xA ?? 0) > 0 ? 'text-gain' : 'text-muted-foreground')}>
-                      {fmt1(m?.xA ?? 0)}
+                    <td className={cn(td,'text-right', !benched && (m?.xA ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : fmt1(m?.xA ?? 0)}
                     </td>
                     <td className={cn(td,'text-right',
+                      benched ? 'text-muted-foreground' :
                       penMissedDisplay(m) === 'n/a' ? 'text-muted-foreground/40' :
                       Number(penMissedDisplay(m)) > 0 ? 'text-loss font-semibold' : 'text-muted-foreground'
                     )}>
-                      {penMissedDisplay(m)}
+                      {benched ? dash : penMissedDisplay(m)}
                     </td>
                   </>}
-
-                  {/* FWD expanded */}
                   {expanded && pos === 'FWD' && <>
-                    <td className={cn(td,'text-right', m?.clean_sheet ? 'text-gain font-semibold' : 'text-muted-foreground')}>
-                      {m?.clean_sheet ? '✓' : '—'}
+                    <td className={cn(td,'text-right', !benched && m?.clean_sheet ? 'text-gain font-semibold' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.clean_sheet ? '✓' : '—'}
                     </td>
-                    <td className={cn(td,'text-right', (m?.goals_conceded ?? 0) > 0 ? 'text-loss' : 'text-muted-foreground')}>
-                      {m?.goals_conceded ?? 0}
+                    <td className={cn(td,'text-right', !benched && (m?.goals_conceded ?? 0) > 0 ? 'text-loss' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.goals_conceded ?? 0}
                     </td>
-                    <td className={cn(td,'text-right', (m?.cbits ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
-                      {m?.cbits ?? 0}
+                    <td className={cn(td,'text-right', !benched && (m?.cbits ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.cbits ?? 0}
                     </td>
-                    <td className={cn(td,'text-right', (m?.recoveries ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
-                      {m?.recoveries ?? 0}
+                    <td className={cn(td,'text-right', !benched && (m?.recoveries ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.recoveries ?? 0}
                     </td>
                   </>}
 
                   {/* MID primary */}
                   {pos === 'MID' && <>
-                    <td className={cn(td,'text-right', (m?.goals ?? 0) > 0 ? 'text-gain font-semibold' : 'text-muted-foreground')}>
-                      {m?.goals ?? 0}
+                    <td className={cn(td,'text-right', !benched && (m?.goals ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.goals ?? 0}
                     </td>
-                    <td className={cn(td,'text-right', (m?.assists ?? 0) > 0 ? 'text-gain font-semibold' : 'text-muted-foreground')}>
-                      {m?.assists ?? 0}
+                    <td className={cn(td,'text-right', !benched && (m?.assists ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.assists ?? 0}
                     </td>
-                    <td className={cn(td,'text-right', m?.clean_sheet ? 'text-gain font-semibold' : 'text-muted-foreground')}>
-                      {m?.clean_sheet ? '✓' : '—'}
+                    <td className={cn(td,'text-right', !benched && m?.clean_sheet ? 'text-gain font-semibold' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.clean_sheet ? '✓' : '—'}
                     </td>
-                    <td className={cn(td,'text-right', (m?.goals_conceded ?? 0) > 0 ? 'text-loss' : 'text-muted-foreground')}>
-                      {m?.goals_conceded ?? 0}
+                    <td className={cn(td,'text-right', !benched && (m?.goals_conceded ?? 0) > 0 ? 'text-loss' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.goals_conceded ?? 0}
                     </td>
-                    <td className={cn(td,'text-right', (m?.tackles ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
-                      {m?.tackles ?? 0}
+                    <td className={cn(td,'text-right', !benched && (m?.tackles ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.tackles ?? 0}
                     </td>
                     <td className={cn(td,'text-right',
+                      benched ? 'text-muted-foreground' :
                       penMissedDisplay(m) === 'n/a' ? 'text-muted-foreground/40' :
                       Number(penMissedDisplay(m)) > 0 ? 'text-loss font-semibold' : 'text-muted-foreground'
                     )}>
-                      {penMissedDisplay(m)}
+                      {benched ? dash : penMissedDisplay(m)}
                     </td>
-                    <td className={cn(td,'text-right', (m?.cbits ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
-                      {m?.cbits ?? 0}
+                    <td className={cn(td,'text-right', !benched && (m?.cbits ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.cbits ?? 0}
                     </td>
-                    <td className={cn(td,'text-right', (m?.recoveries ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
-                      {m?.recoveries ?? 0}
+                    <td className={cn(td,'text-right', !benched && (m?.recoveries ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.recoveries ?? 0}
                     </td>
-                    <td className={cn(td,'text-right', (m?.xG ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
-                      {fmt1(m?.xG ?? 0)}
+                    <td className={cn(td,'text-right', !benched && (m?.xG ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : fmt1(m?.xG ?? 0)}
                     </td>
-                    <td className={cn(td,'text-right', (m?.xA ?? 0) > 0 ? 'text-gain' : 'text-muted-foreground')}>
-                      {fmt1(m?.xA ?? 0)}
+                    <td className={cn(td,'text-right', !benched && (m?.xA ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : fmt1(m?.xA ?? 0)}
                     </td>
                   </>}
-
-                  {/* MID expanded */}
                   {expanded && pos === 'MID' && <>
-                    <td className={cn(td,'text-right', (m?.saves ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
-                      {m?.saves ?? 0}
-                    </td>
-                  </>}
-
-                  {/* GK expanded */}
-                  {expanded && pos === 'GK' && <>
-                    <td className={cn(td,'text-right', (m?.goals ?? 0) > 0 ? 'text-gain font-semibold' : 'text-muted-foreground')}>
-                      {m?.goals ?? 0}
-                    </td>
-                    <td className={cn(td,'text-right', (m?.assists ?? 0) > 0 ? 'text-gain font-semibold' : 'text-muted-foreground')}>
-                      {m?.assists ?? 0}
-                    </td>
-                    <td className={cn(td,'text-right', (m?.cbits ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
-                      {m?.cbits ?? 0}
-                    </td>
-                    <td className={cn(td,'text-right', (m?.recoveries ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
-                      {m?.recoveries ?? 0}
-                    </td>
-                    <td className={cn(td,'text-right', (m?.own_goals ?? 0) > 0 ? 'text-loss font-semibold' : 'text-muted-foreground')}>
-                      {(m?.own_goals ?? 0) > 0 ? m!.own_goals : '—'}
+                    <td className={cn(td,'text-right', !benched && (m?.saves ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {benched ? dash : m?.saves ?? 0}
                     </td>
                   </>}
 
                   {/* expand toggle spacer */}
                   <td />
 
-                  <td className={cn(td,'text-right text-xs', positive ? 'text-gain' : 'text-loss')}>
-                    {positive ? '+' : ''}{formatUSD(priceDelta)}
+                  {/* PRICE */}
+                  <td className={cn(td,'text-right text-xs', benched ? 'text-muted-foreground/40' : positive ? 'text-gain' : 'text-loss')}>
+                    {benched ? '—' : `${positive ? '+' : ''}${formatUSD(priceDelta)}`}
                   </td>
                 </tr>
               )
