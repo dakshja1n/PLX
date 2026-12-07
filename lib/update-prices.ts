@@ -49,11 +49,11 @@ function computePerformanceDelta(
   const effectiveCleanSheet  = shortSub ? false : cleanSheet
   const effectiveGoalsConceded = shortSub ? 0 : goalsConceded
 
-  const goalPts:   Record<PosBucket, number> = { GK: 8, DEF: 6, MID: 5, FWD: 4 }
-  const assistPts: Record<PosBucket, number> = { GK: 3, DEF: 3, MID: 3, FWD: 3 }
+  const goalPts:   Record<PosBucket, number> = { GK: 7, DEF: 5, MID: 4, FWD: 3 }
+  const assistPts: Record<PosBucket, number> = { GK: 2, DEF: 2, MID: 2, FWD: 2 }
   const csPts:     Record<PosBucket, number> = { GK: 4, DEF: 4, MID: 1, FWD: 0 }
-  const winPts:    Record<PosBucket, number> = { GK: 1, DEF: 1, MID: 1, FWD: 1 }
-  const lossPts:   Record<PosBucket, number> = { GK: -1, DEF: -1, MID: -1, FWD: -1 }
+  const winPts:    Record<PosBucket, number> = { GK: 0.5, DEF: 0.5, MID: 0.5, FWD: 0.5 }
+  const lossPts:   Record<PosBucket, number> = { GK: -0.5, DEF: -0.5, MID: -0.5, FWD: -0.5 }
 
   const minFrac = minutes / 90
 
@@ -66,38 +66,33 @@ function computePerformanceDelta(
   if (effectiveCleanSheet)    points += csPts[pos]
   if (won)                    points += winPts[pos]  * minFrac
   if (!won && !drew)          points += lossPts[pos] * minFrac
-  points -= yellowCards  * 1.5
+  points -= yellowCards  * 1.0
   points -= redCards     * 5
-  if (minutes >= 88)     points += 0.5
+  if (minutes >= 88)     points += 0.75
 
-  // Defensive multiplier score
-  let defScore = goals * 3 + assists * 1.5
+  // Defensive multiplier score — only signals NOT already in base points
+  let defScore = 0
   if (pos === 'GK') {
-    if (effectiveCleanSheet) defScore += 4
-    defScore -= effectiveGoalsConceded * 0.5
     defScore += saves * 0.3
+    defScore -= effectiveGoalsConceded * 0.5
   } else if (pos === 'DEF') {
-    if (effectiveCleanSheet) defScore += 4
-    defScore -= effectiveGoalsConceded * 0.3
     defScore += cbi * 0.2 + tackles * 0.2 + recoveries * 0.05
+    defScore -= effectiveGoalsConceded * 0.3
   } else if (pos === 'MID') {
-    if (effectiveCleanSheet) defScore += 1
-    defScore -= effectiveGoalsConceded / 3
     defScore += cbi * 0.1 + tackles * 0.1 + recoveries * 0.05
+    defScore -= effectiveGoalsConceded / 6
     defScore += (goals - xG) * 1.5
-    defScore += xA * 1.0
+    defScore += xA
   } else if (pos === 'FWD') {
-    // FWDs: pure attacking contribution only, no defensive penalty
     defScore += (goals - xG) * 1.5
-    defScore += xA * 1.0
+    defScore += xA
   }
-  defScore -= yellowCards + redCards * 3
 
-  const multiplier = defScore >= 6 ? 1.3 : defScore >= 3 ? 1.1 : defScore >= 1 ? 1.0 : 0.9
+  const multiplier = defScore >= 3 ? 1.3 : defScore >= 2 ? 1.15 : defScore >= 1 ? 1.1 : defScore >= 0.5 ? 1.05 : defScore >= 0 ? 1.0 : defScore >= -1 ? 0.95 : 0.9
   points *= multiplier
 
   const rawPoints = Math.round(points * 100) / 100
-  const delta     = Math.max(-0.10, Math.min(0.10, (points / 10) * COMPETITION_WEIGHT))
+  const delta     = Math.max(-0.08, Math.min(0.08, points / 25))
   return { delta, rawPoints }
 }
 
