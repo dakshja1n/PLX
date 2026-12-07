@@ -188,7 +188,6 @@ export function MarketBoard({ players, selectedId, onSelect }: MarketBoardProps)
                   24H <SortIcon k="change" />
                 </button>
               </th>
-              <th scope="col" className="px-3 py-2 text-right font-medium">STATUS</th>
             </tr>
           </thead>
           <tbody>
@@ -213,7 +212,12 @@ export function MarketBoard({ players, selectedId, onSelect }: MarketBoardProps)
                       onClick={e => { e.stopPropagation(); onSelect(p.id) }}
                       className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
                     >
-                      <span className="block truncate text-base font-medium text-foreground">{p.name}</span>
+                      <span className="block truncate text-base font-medium text-foreground">
+                        {p.name}
+                        {p.status !== 'active' && (
+                          <StatusBadge status={p.status} compact className="ml-1.5 align-middle" />
+                        )}
+                      </span>
                       <span className="block font-mono text-xs text-muted-foreground">
                         {p.club} · {p.position}
                       </span>
@@ -225,11 +229,8 @@ export function MarketBoard({ players, selectedId, onSelect }: MarketBoardProps)
                   )}>
                     {formatNumber(p.price)}
                   </td>
-                  <td className={cn('px-1.5 py-2 text-right font-mono text-sm whitespace-nowrap tabular-nums', pct >= 0 ? 'text-gain' : 'text-loss')}>
+                  <td className={cn('px-3 py-2 text-right font-mono text-sm whitespace-nowrap tabular-nums', pct >= 0 ? 'text-gain' : 'text-loss')}>
                     {formatPct(pct)}
-                  </td>
-                  <td className="py-2 pr-3 pl-1.5 text-right">
-                    <StatusBadge status={p.status} compact />
                   </td>
                 </tr>
               )

@@ -2,11 +2,11 @@ import type { PlayerStatus } from '@/lib/market-data'
 import { cn } from '@/lib/utils'
 import { AlertTriangle, Ban } from 'lucide-react'
 
-export function StatusBadge({ status, compact = false }: { status: PlayerStatus; compact?: boolean }) {
+export function StatusBadge({ status, compact = false, className }: { status: PlayerStatus; compact?: boolean; className?: string }) {
   if (status === 'injured') {
     return (
       <span
-        className="inline-flex items-center gap-1 rounded-sm border border-lock/30 bg-lock/10 px-1.5 py-0.5 font-mono text-xs font-medium whitespace-nowrap text-lock"
+        className={cn('inline-flex items-center gap-1 rounded-sm border border-lock/30 bg-lock/10 px-1.5 py-0.5 font-mono text-xs font-medium whitespace-nowrap text-lock', className)}
         title="Injured"
       >
         <AlertTriangle className="size-3" aria-hidden="true" />
@@ -17,7 +17,7 @@ export function StatusBadge({ status, compact = false }: { status: PlayerStatus;
   if (status === 'suspended') {
     return (
       <span
-        className="inline-flex items-center gap-1 rounded-sm border border-loss/30 bg-loss/10 px-1.5 py-0.5 font-mono text-xs font-medium whitespace-nowrap text-loss"
+        className={cn('inline-flex items-center gap-1 rounded-sm border border-loss/30 bg-loss/10 px-1.5 py-0.5 font-mono text-xs font-medium whitespace-nowrap text-loss', className)}
         title="Suspended"
       >
         <Ban className="size-3" aria-hidden="true" />

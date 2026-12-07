@@ -259,6 +259,9 @@ export async function runUpdate(options: {
   if (playersError) throw playersError
   if (log) console.log(`${players.length} PLX players loaded`)
 
+  // Reset price_change_24h to 0 for all players — will be set only for players who feature this GW
+  await supabase.from('players').update({ price_change_24h: 0 }).neq('id', '00000000-0000-0000-0000-000000000000')
+
   const playerByName = new Map<string, typeof players[0]>()
   for (const p of players) playerByName.set(normaliseName(p.name), p)
 
