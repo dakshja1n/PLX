@@ -142,6 +142,21 @@ export function PlayerDetail({
             <dt className="text-[11px] tracking-widest text-muted-foreground">NAT.</dt>
             <dd className="mt-0.5 font-medium text-foreground">{player.nationality}</dd>
           </div>
+          {player.marketValue > 0 && (() => {
+            const anchor = player.marketValue / 1_000_000
+            const baselinePct = (player.price - anchor) / anchor * 100
+            return (
+              <>
+                <div className="h-3 w-px bg-border" aria-hidden="true" />
+                <div>
+                  <dt className="text-[11px] tracking-widest text-muted-foreground">VS BASELINE</dt>
+                  <dd className={cn('mt-0.5 font-medium tabular-nums', baselinePct >= 0 ? 'text-gain' : 'text-loss')}>
+                    {baselinePct >= 0 ? '+' : ''}{baselinePct.toFixed(1)}%
+                  </dd>
+                </div>
+              </>
+            )
+          })()}
         </dl>
       </div>
 

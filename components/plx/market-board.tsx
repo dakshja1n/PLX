@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useMemo, useEffect, useRef } from 'react'
-import { Search, ChevronDown, ArrowUpDown } from 'lucide-react'
+import { Search, ChevronDown, ArrowUpDown, Star } from 'lucide-react'
 import { type Player, type PlayerStatus, changePct, formatNumber, formatPct } from '@/lib/market-data'
 import { cn } from '@/lib/utils'
 import { StatusBadge } from './status-badge'
@@ -15,12 +15,13 @@ type MarketBoardProps = {
 
 const POSITIONS = ['All', 'GK', 'DEF', 'MID', 'FWD'] as const
 type PositionFilter = typeof POSITIONS[number]
-type SortKey = 'price' | 'change' | 'name'
+type SortKey = 'price' | 'change' | 'name' | 'momentum'
 type FlashDir = 'up' | 'down'
-type PriceRange = 'All' | '<$5' | '$5-15' | '$15+'
+type PriceRange = 'All' | '<$12' | '$12-24' | '$24-45' | '$45+'
 type StatusFilter = 'All' | PlayerStatus
+type ValueGap = 'All' | 'under' | 'over'
 
-const PRICE_RANGES: PriceRange[] = ['All', '<$5', '$5-15', '$15+']
+const PRICE_RANGES: PriceRange[] = ['All', '<$12', '$12-24', '$24-45', '$45+']
 const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: 'All', label: 'All Status' },
   { value: 'active', label: 'Active' },
@@ -34,7 +35,10 @@ export function MarketBoard({ players, selectedId, onSelect, heldPlayerIds }: Ma
   const [club, setClub]             = useState('All')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('All')
   const [priceRange, setPriceRange] = useState<PriceRange>('All')
+  const [valueGap, setValueGap]     = useState<ValueGap>('All')
   const [ownedOnly, setOwnedOnly]   = useState(false)
+  const [watchlistOnly, setWatchlistOnly] = useState(false)
+  const [watchlist, setWatchlist]   = useState<Set<string>>(new Set())
   const [sortKey, setSortKey]       = useState<SortKey>('price')
   const [sortAsc, setSortAsc]       = useState(false)
   const [clubOpen, setClubOpen]     = useState(false)
@@ -42,6 +46,22 @@ export function MarketBoard({ players, selectedId, onSelect, heldPlayerIds }: Ma
   const [flashMap, setFlashMap] = useState<Map<string, FlashDir>>(new Map())
   const prevPrices = useRef<Map<string, number>>(new Map())
   const flashTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('plx_watchlist')
+      if (raw) setWatchlist(new Set(JSON.parse(raw) as string[]))
+    } catch {}
+  }, [])
+
+  const toggleWatch = (id: string) => {
+    setWatchlist(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id); else next.add(id)
+      try { localStorage.setItem('plx_watchlist', JSON.stringify([...next])) } catch {}
+      return next
+    })
+  }
 
   // Detect price changes and trigger flash
   useEffect(() => {
@@ -89,20 +109,30 @@ export function MarketBoard({ players, selectedId, onSelect, heldPlayerIds }: Ma
       if (club !== 'All' && p.club !== club) return false
       if (statusFilter !== 'All' && p.status !== statusFilter) return false
       if (ownedOnly && heldPlayerIds && !heldPlayerIds.has(p.id)) return false
-      if (priceRange === '<$5'   && p.price >= 5)               return false
-      if (priceRange === '$5-15' && (p.price < 5 || p.price > 15)) return false
-      if (priceRange === '$15+'  && p.price <= 15)              return false
+      if (watchlistOnly && watchlist && !watchlist.has(p.id)) return false
+      if (priceRange === '<$12'   && p.price >= 12)                    return false
+      if (priceRange === '$12-24' && (p.price < 12 || p.price > 24))  return false
+      if (priceRange === '$24-45' && (p.price < 24 || p.price > 45))  return false
+      if (priceRange === '$45+'   && p.price <= 45)                    return false
+      const anchor = p.marketValue / 1_000_000
+      if (valueGap === 'under' && p.marketValue > 0 && p.price >= anchor) return false
+      if (valueGap === 'over'  && p.marketValue > 0 && p.price <= anchor) return false
       return true
     })
     list = [...list].sort((a, b) => {
       let diff = 0
-      if (sortKey === 'price')  diff = a.price - b.price
-      if (sortKey === 'change') diff = changePct(a) - changePct(b)
-      if (sortKey === 'name')   diff = a.name.localeCompare(b.name)
+      if (sortKey === 'price')    diff = a.price - b.price
+      if (sortKey === 'change')   diff = changePct(a) - changePct(b)
+      if (sortKey === 'name')     diff = a.name.localeCompare(b.name)
+      if (sortKey === 'momentum') {
+        const momA = a.marketValue > 0 ? (a.price - a.marketValue / 1_000_000) / (a.marketValue / 1_000_000) * 100 : 0
+        const momB = b.marketValue > 0 ? (b.price - b.marketValue / 1_000_000) / (b.marketValue / 1_000_000) * 100 : 0
+        diff = momA - momB
+      }
       return sortAsc ? diff : -diff
     })
     return list
-  }, [players, query, position, club, statusFilter, priceRange, ownedOnly, heldPlayerIds, sortKey, sortAsc])
+  }, [players, query, position, club, statusFilter, priceRange, valueGap, ownedOnly, watchlistOnly, watchlist, heldPlayerIds, sortKey, sortAsc])
 
   const toggleSort = (key: SortKey) => {
     if (sortKey === key) setSortAsc(a => !a)
@@ -175,7 +205,23 @@ export function MarketBoard({ players, selectedId, onSelect, heldPlayerIds }: Ma
           </button>
         )}
 
-        <div className="ml-auto flex gap-1.5">
+        {/* Watchlist toggle */}
+        {watchlist && watchlist.size > 0 && (
+          <button
+            type="button"
+            onClick={() => setWatchlistOnly(o => !o)}
+            className={cn(
+              'rounded-sm px-2 py-1 font-mono text-xs font-semibold transition-colors',
+              watchlistOnly
+                ? 'bg-amber-500/20 text-amber-400'
+                : 'bg-secondary text-muted-foreground hover:text-foreground',
+            )}
+          >
+            Watchlist
+          </button>
+        )}
+
+        <div className="ml-auto flex shrink-0 gap-1.5">
           {/* Club dropdown */}
           <div className="relative">
             <button
@@ -241,8 +287,8 @@ export function MarketBoard({ players, selectedId, onSelect, heldPlayerIds }: Ma
         </div>
       </div>
 
-      {/* Filters row 2: price range */}
-      <div className="flex gap-1 border-b border-border px-3 py-1.5">
+      {/* Filters row 2: price range + value gap */}
+      <div className="flex flex-wrap gap-1 border-b border-border px-3 py-1.5">
         {PRICE_RANGES.map(range => (
           <button
             key={range}
@@ -258,6 +304,22 @@ export function MarketBoard({ players, selectedId, onSelect, heldPlayerIds }: Ma
             {range}
           </button>
         ))}
+        <div className="w-px self-stretch bg-border mx-0.5" aria-hidden="true" />
+        {(['All', 'under', 'over'] as ValueGap[]).map(vg => (
+          <button
+            key={vg}
+            type="button"
+            onClick={() => setValueGap(vg)}
+            className={cn(
+              'rounded-sm px-2 py-0.5 font-mono text-xs font-semibold transition-colors',
+              valueGap === vg
+                ? 'bg-foreground text-background'
+                : 'bg-secondary text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {vg === 'All' ? 'Value: All' : vg === 'under' ? 'Underval.' : 'Overval.'}
+          </button>
+        ))}
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -269,7 +331,7 @@ export function MarketBoard({ players, selectedId, onSelect, heldPlayerIds }: Ma
                   PLAYER <SortIcon k="name" />
                 </button>
               </th>
-              <th scope="col" className="px-1.5 py-2 text-right font-medium">
+              <th scope="col" className="w-20 px-2 py-2 text-right font-medium">
                 <button type="button" onClick={() => toggleSort('price')} className="hover:text-foreground">
                   PRICE <SortIcon k="price" />
                 </button>
@@ -277,6 +339,11 @@ export function MarketBoard({ players, selectedId, onSelect, heldPlayerIds }: Ma
               <th scope="col" className="px-1.5 py-2 text-right font-medium">
                 <button type="button" onClick={() => toggleSort('change')} className="hover:text-foreground">
                   24H <SortIcon k="change" />
+                </button>
+              </th>
+              <th scope="col" className="hidden lg:table-cell px-1.5 py-2 text-right font-medium">
+                <button type="button" onClick={() => toggleSort('momentum')} className="hover:text-foreground">
+                  MOMT <SortIcon k="momentum" />
                 </button>
               </th>
             </tr>
@@ -295,6 +362,16 @@ export function MarketBoard({ players, selectedId, onSelect, heldPlayerIds }: Ma
                     selected && 'bg-accent shadow-[inset_2px_0_0_0_var(--gain)]',
                   )}
                 >
+                  <td className="w-7 py-2 pl-2 pr-0">
+                    <button
+                      type="button"
+                      aria-label={watchlist.has(p.id) ? 'Remove from watchlist' : 'Add to watchlist'}
+                      onClick={e => { e.stopPropagation(); toggleWatch(p.id) }}
+                      className="flex items-center justify-center rounded-sm p-0.5 text-muted-foreground/40 hover:text-amber-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <Star className={cn('size-3.5', watchlist.has(p.id) && 'fill-amber-400 text-amber-400')} />
+                    </button>
+                  </td>
                   <td className="max-w-0 w-full py-2 pr-1 pl-3">
                     <button
                       type="button"
@@ -315,13 +392,19 @@ export function MarketBoard({ players, selectedId, onSelect, heldPlayerIds }: Ma
                     </button>
                   </td>
                   <td className={cn(
-                    'px-1.5 py-2 text-right font-mono text-base whitespace-nowrap tabular-nums transition-colors duration-300',
+                    'w-20 px-2 py-2 text-right font-mono text-base whitespace-nowrap tabular-nums transition-colors duration-300',
                     flash === 'up' ? 'text-gain' : flash === 'down' ? 'text-loss' : 'text-foreground',
                   )}>
                     {formatNumber(p.price)}
                   </td>
                   <td className={cn('px-3 py-2 text-right font-mono text-sm whitespace-nowrap tabular-nums', pct >= 0 ? 'text-gain' : 'text-loss')}>
                     {formatPct(pct)}
+                  </td>
+                  <td className="hidden lg:table-cell px-3 py-2 text-right font-mono text-sm whitespace-nowrap tabular-nums">
+                    {p.marketValue > 0 ? (() => {
+                      const mom = (p.price - p.marketValue / 1_000_000) / (p.marketValue / 1_000_000) * 100
+                      return <span className={cn(mom >= 0 ? 'text-gain' : 'text-loss')}>{formatPct(mom)}</span>
+                    })() : <span className="text-muted-foreground">—</span>}
                   </td>
                 </tr>
               )

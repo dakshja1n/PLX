@@ -100,29 +100,33 @@ export function HomeHub({ players, holdings, trades, shortPositions, cash, holdi
           </div>
 
           {/* Net worth chart */}
-          {nwSlice.length >= 2 && (
-            <div className="mt-4">
-              <div className="flex justify-end mb-1.5 gap-0.5">
-                {NW_TIMEFRAMES.map(({ id, label }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setNwTimeframe(id)}
-                    aria-pressed={nwTimeframe === id}
-                    className={cn(
-                      'rounded-sm px-2 py-0.5 font-mono text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                      nwTimeframe === id ? 'text-foreground bg-secondary' : 'text-muted-foreground hover:text-foreground',
-                    )}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+          <div className="mt-4">
+            <div className="flex justify-end mb-1.5 gap-0.5">
+              {NW_TIMEFRAMES.map(({ id, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setNwTimeframe(id)}
+                  aria-pressed={nwTimeframe === id}
+                  className={cn(
+                    'rounded-sm px-2 py-0.5 font-mono text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    nwTimeframe === id ? 'text-foreground bg-secondary' : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {nwSlice.length >= 2 ? (
               <div className="h-28">
                 <PriceChart data={nwSlice} />
               </div>
-            </div>
-          )}
+            ) : (
+              <div className="h-28 flex items-center justify-center rounded-md border border-border/40 bg-secondary/20">
+                <p className="font-mono text-xs text-muted-foreground">Not enough data yet — chart builds over time.</p>
+              </div>
+            )}
+          </div>
         </section>
 
         {/* Mode cards */}
@@ -168,6 +172,7 @@ export function HomeHub({ players, holdings, trades, shortPositions, cash, holdi
         <div className="flex min-h-0 flex-1 flex-col">
           <PortfolioPanel
             players={players}
+            allPlayers={players}
             holdings={holdings}
             trades={trades}
             shortPositions={shortPositions}
