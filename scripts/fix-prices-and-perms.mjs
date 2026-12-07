@@ -134,7 +134,7 @@ console.log('price_history cleared:', phDeleteError?.message ?? 'ok')
 
 // --- Step 4: Clear player_performance_history ---
 console.log('\nStep 4: Clearing player_performance_history...')
-const { error: pphDeleteError } = await sb.from('player_performance_history').delete().neq('id', 0)
+const { error: pphDeleteError } = await sb.from('player_performance_history').delete().lt('recorded_at', '2099-01-01')
 console.log('player_performance_history cleared:', pphDeleteError?.message ?? 'ok')
 
 // --- Step 5: FPL bootstrap ---
@@ -256,7 +256,14 @@ for (const dateStr of DATES) {
           accum.totalDelta += delta
           if (league.weight >= accum.bestWeight) {
             accum.bestWeight = league.weight
-            accum.bestEntry = { opponent, resultStr, goals: espnStats.totalGoals, assists: espnStats.goalAssists, minutes, cleanSheet: oppScore === 0, yellowCard: espnStats.yellowCards > 0, redCard: espnStats.redCards > 0, rawPoints, competitionWeight: league.weight, date: dateStr }
+            accum.bestEntry = {
+              opponent, resultStr, goals: espnStats.totalGoals, assists: espnStats.goalAssists,
+              minutes, cleanSheet: oppScore === 0, yellowCard: espnStats.yellowCards > 0, redCard: espnStats.redCards > 0,
+              shotsOnTarget: espnStats.shotsOnTarget,
+              tackles: fplStats?.tackles ?? 0, saves: fplStats?.saves ?? 0,
+              goalsConceded: fplStats?.goalsConceded ?? 0, cbits: fplStats?.clearancesBlocksInterceptions ?? 0,
+              rawPoints, competitionWeight: league.weight, date: dateStr,
+            }
           }
         }
       }
@@ -296,7 +303,12 @@ for (const [dbId, accum] of playerAccum) {
       player_id: dbId, price_before: previousPrice, price_after: roundedPrice,
       performance_delta_pct: accum.totalDelta, demand_delta_pct: null,
       raw_points: e.rawPoints, competition_weight: e.competitionWeight,
-      match_data: { opponent: e.opponent, result: e.resultStr, goals: e.goals, assists: e.assists, rating: 0, minutes: e.minutes, clean_sheet: e.cleanSheet, yellow_card: e.yellowCard, red_card: e.redCard, potm: false }
+      match_data: {
+        opponent: e.opponent, result: e.resultStr, goals: e.goals, assists: e.assists,
+        minutes: e.minutes, clean_sheet: e.cleanSheet, yellow_card: e.yellowCard, red_card: e.redCard,
+        shots_on_target: e.shotsOnTarget, tackles: e.tackles, saves: e.saves,
+        goals_conceded: e.goalsConceded, cbits: e.cbits,
+      }
     })
     if (pphError) console.error(`  perf history error ${dbId}:`, pphError.message)
   }

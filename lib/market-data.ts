@@ -115,12 +115,15 @@ export type PerformanceMatchData = {
   result: string
   goals: number
   assists: number
-  rating: number
   minutes: number
   clean_sheet: boolean
   yellow_card: boolean
   red_card: boolean
-  potm: boolean
+  shots_on_target: number
+  tackles: number
+  saves: number
+  goals_conceded: number
+  cbits: number
 }
 
 export type PerformanceHistoryRow = {

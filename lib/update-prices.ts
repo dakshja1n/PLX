@@ -306,6 +306,10 @@ export async function runUpdate(options: {
     bestSubbedInMinute: number
     bestPosAbbr: string
     rawPoints: number
+    bestFplTackles: number
+    bestFplSaves: number
+    bestFplGoalsConceded: number
+    bestFplCbits: number
   }
   const playerDeltas = new Map<string, PlayerEntry>()
   let fixturesProcessed = 0
@@ -480,24 +484,32 @@ export async function runUpdate(options: {
               bestSubbedInMinute: subbedInMinute,
               bestPosAbbr: rosterPlayer.position.abbreviation,
               rawPoints,
+              bestFplTackles:       fplStats?.tackles       ?? 0,
+              bestFplSaves:         fplStats?.saves         ?? 0,
+              bestFplGoalsConceded: fplStats?.goalsConceded ?? 0,
+              bestFplCbits:         fplStats?.clearancesBlocksInterceptions ?? 0,
             })
           } else {
             existing.totalDelta += delta
             if (league.weight >= existing.bestWeight) {
-              existing.bestWeight         = league.weight
-              existing.bestStats          = espnStats
-              existing.bestIsHome         = isHome
-              existing.bestTeamScore      = teamScore
-              existing.bestOppScore       = oppScore
-              existing.bestOpponent       = opponent
-              existing.bestLeagueId       = league.id
-              existing.bestStarter        = rosterPlayer.starter
-              existing.bestSubbedOut      = rosterPlayer.subbedOut
-              existing.bestSubbedIn       = rosterPlayer.subbedIn
+              existing.bestWeight          = league.weight
+              existing.bestStats           = espnStats
+              existing.bestIsHome          = isHome
+              existing.bestTeamScore       = teamScore
+              existing.bestOppScore        = oppScore
+              existing.bestOpponent        = opponent
+              existing.bestLeagueId        = league.id
+              existing.bestStarter         = rosterPlayer.starter
+              existing.bestSubbedOut       = rosterPlayer.subbedOut
+              existing.bestSubbedIn        = rosterPlayer.subbedIn
               existing.bestSubbedOutMinute = subbedOutMinute
               existing.bestSubbedInMinute  = subbedInMinute
-              existing.bestPosAbbr        = rosterPlayer.position.abbreviation
-              existing.rawPoints          = rawPoints
+              existing.bestPosAbbr         = rosterPlayer.position.abbreviation
+              existing.rawPoints           = rawPoints
+              existing.bestFplTackles       = fplStats?.tackles       ?? 0
+              existing.bestFplSaves         = fplStats?.saves         ?? 0
+              existing.bestFplGoalsConceded = fplStats?.goalsConceded ?? 0
+              existing.bestFplCbits         = fplStats?.clearancesBlocksInterceptions ?? 0
             }
           }
           matched++
@@ -554,24 +566,27 @@ export async function runUpdate(options: {
         raw_points:            entry.rawPoints,
         competition_weight:    entry.bestWeight,
         match_data: {
-          opponent:    e.bestOpponent,
-          result:      resultStr,
-          goals:       e.bestStats.totalGoals,
-          assists:     e.bestStats.goalAssists,
-          rating:      0,
-          minutes:     (() => {
-            if (!e.bestStarter && !e.bestSubbedIn) return 0
-            if (e.bestStarter && !e.bestSubbedOut) return 90
-            if (e.bestStarter) return e.bestSubbedOutMinute || 60
-            return e.bestSubbedOutMinute > 0
-              ? e.bestSubbedOutMinute - e.bestSubbedInMinute
-              : 90 - e.bestSubbedInMinute
-          })(),
-          clean_sheet: e.bestOppScore === 0,
-          yellow_card: e.bestStats.yellowCards > 0,
-          red_card:    e.bestStats.redCards > 0,
-          potm:        false,
-        },
+            opponent:        e.bestOpponent,
+            result:          resultStr,
+            goals:           e.bestStats.totalGoals,
+            assists:         e.bestStats.goalAssists,
+            minutes:         (() => {
+              if (!e.bestStarter && !e.bestSubbedIn) return 0
+              if (e.bestStarter && !e.bestSubbedOut) return 90
+              if (e.bestStarter) return e.bestSubbedOutMinute || 60
+              return e.bestSubbedOutMinute > 0
+                ? e.bestSubbedOutMinute - e.bestSubbedInMinute
+                : 90 - e.bestSubbedInMinute
+            })(),
+            clean_sheet:     e.bestOppScore === 0,
+            yellow_card:     e.bestStats.yellowCards > 0,
+            red_card:        e.bestStats.redCards > 0,
+            shots_on_target: e.bestStats.shotsOnTarget,
+            tackles:         e.bestFplTackles,
+            saves:           e.bestFplSaves,
+            goals_conceded:  e.bestFplGoalsConceded,
+            cbits:           e.bestFplCbits,
+          },
       })
     } catch (histErr) {
       console.error(`Performance history insert failed for ${dbId}:`, histErr)
