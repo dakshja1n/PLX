@@ -1,25 +1,14 @@
 /**
  * Core price-update logic shared between the CLI script and the Vercel cron route.
- * Uses ESPN site.api.espn.com (PL only) + FPL API for defensive stats.
- *
- * Design: processes one date at a time. Each date gets its own price_history row
- * and player_performance_history row with the correct recorded_at timestamp.
+ * Fully FPL-driven: fixture discovery + per-player stats all from fantasy.premierleague.com.
+ * One price_history + one player_performance_history row per player per fixture.
  */
 
 import { createClient } from '@supabase/supabase-js'
 
-const LEAGUE = { slug: 'eng.1', weight: 1.2, id: 'PL' }
+const COMPETITION_WEIGHT = 1.2
 
 type PosBucket = 'GK' | 'DEF' | 'MID' | 'FWD'
-
-function positionBucket(abbr: string | undefined): PosBucket {
-  const p = (abbr ?? '').toUpperCase()
-  if (p === 'G' || p === 'GK') return 'GK'
-  if (p === 'D')                return 'DEF'
-  if (p === 'M')                return 'MID'
-  if (p === 'F')                return 'FWD'
-  return 'MID'
-}
 
 function fplElementTypeToPos(elementType: number): PosBucket {
   if (elementType === 1) return 'GK'
@@ -28,15 +17,7 @@ function fplElementTypeToPos(elementType: number): PosBucket {
   return 'FWD'
 }
 
-function espnProxyMultiplier(goals: number, assists: number, shotsOnTarget: number): number {
-  const contributions = goals + assists + shotsOnTarget * 0.3
-  if (contributions >= 3)   return 1.3
-  if (contributions >= 1.5) return 1.1
-  if (contributions >= 0.3) return 1.0
-  return 0.9
-}
-
-function fplMultiplier(
+function computePerformanceDelta(
   pos: PosBucket,
   goals: number,
   assists: number,
@@ -47,73 +28,14 @@ function fplMultiplier(
   saves: number,
   yellowCards: number,
   redCards: number,
-): number {
-  let score = goals * 3 + assists * 1.5
-  if (pos === 'GK') {
-    if (cleanSheet) score += 4
-    score -= goalsConceded * 0.5
-    score += saves * 0.3
-  } else if (pos === 'DEF') {
-    if (cleanSheet) score += 3
-    score -= goalsConceded * 0.3
-    score += cbi * 0.2 + tackles * 0.2
-  } else if (pos === 'MID') {
-    if (cleanSheet) score += 1
-    score += cbi * 0.1 + tackles * 0.1
-  }
-  score -= yellowCards * 1 + redCards * 3
-  if (score >= 4)   return 1.3
-  if (score >= 2)   return 1.1
-  if (score >= 0.5) return 1.0
-  return 0.9
-}
-
-type EspnPlayerStats = {
-  totalGoals: number
-  goalAssists: number
-  yellowCards: number
-  redCards: number
-  shotsOnTarget: number
-}
-
-export type FplStats = {
-  elementType: number
-  round: number
-  clearancesBlocksInterceptions: number
-  tackles: number
-  saves: number
-  goalsConceded: number
-}
-
-export function computePerformanceDelta(
-  stats: EspnPlayerStats,
-  posAbbr: string | undefined,
-  starter: boolean,
-  subbedOut: boolean,
-  subbedIn: boolean,
-  subbedOutMinute: number,
-  subbedInMinute: number,
+  minutes: number,
   teamScore: number,
   oppScore: number,
-  fplStats?: FplStats,
 ): { delta: number; rawPoints: number } {
-  const pos     = fplStats ? fplElementTypeToPos(fplStats.elementType) : positionBucket(posAbbr)
-  const goals   = stats.totalGoals
-  const assists = stats.goalAssists
-  const yellows = stats.yellowCards
-  const reds    = stats.redCards
-
-  let minutes: number
-  if (!starter && !subbedIn)      minutes = 0
-  else if (starter && !subbedOut) minutes = 90
-  else if (starter && subbedOut)  minutes = subbedOutMinute > 0 ? subbedOutMinute : 60
-  else minutes = subbedOutMinute > 0 ? subbedOutMinute - subbedInMinute : 90 - subbedInMinute
-
   if (minutes === 0) return { delta: 0, rawPoints: 0 }
 
-  const won      = teamScore > oppScore
-  const drew     = teamScore === oppScore
-  const cleanSheet = oppScore === 0
+  const won  = teamScore > oppScore
+  const drew = teamScore === oppScore
 
   const goalPts:  Record<PosBucket, number> = { GK: 8, DEF: 6, MID: 4, FWD: 5 }
   const assistPts: Record<PosBucket, number> = { GK: 3, DEF: 3, MID: 3, FWD: 3 }
@@ -124,25 +46,35 @@ export function computePerformanceDelta(
   let points = 0
   points += goals   * goalPts[pos]
   points += assists * assistPts[pos]
-  points -= yellows * 1.5
-  points -= reds    * 5
   if (cleanSheet)        points += csPts[pos]
   if (won)               points += winPts[pos]
   if (!won && !drew)     points += lossPts[pos]
+  points -= yellowCards * 1.5
+  points -= redCards    * 5
   if (minutes >= 88)     points += 0.5
   else if (minutes < 60) points -= 0.5
 
-  const multiplier = fplStats
-    ? fplMultiplier(pos, goals, assists, cleanSheet, fplStats.goalsConceded,
-        fplStats.clearancesBlocksInterceptions, fplStats.tackles, fplStats.saves, yellows, reds)
-    : espnProxyMultiplier(goals, assists, stats.shotsOnTarget)
+  // Position-aware defensive multiplier
+  let defScore = goals * 3 + assists * 1.5
+  if (pos === 'GK') {
+    if (cleanSheet) defScore += 4
+    defScore -= goalsConceded * 0.5
+    defScore += saves * 0.3
+  } else if (pos === 'DEF') {
+    if (cleanSheet) defScore += 3
+    defScore -= goalsConceded * 0.3
+    defScore += cbi * 0.2 + tackles * 0.2
+  } else if (pos === 'MID') {
+    if (cleanSheet) defScore += 1
+    defScore += cbi * 0.1 + tackles * 0.1
+  }
+  defScore -= yellowCards + redCards * 3
 
+  const multiplier = defScore >= 4 ? 1.3 : defScore >= 2 ? 1.1 : defScore >= 0.5 ? 1.0 : 0.9
   points *= multiplier
 
   const rawPoints = Math.round(points * 100) / 100
-  // Cap per-match price delta at ±5%
-  const rawDelta = (points / 10) * LEAGUE.weight
-  const delta    = Math.max(-0.05, Math.min(0.05, rawDelta))
+  const delta     = Math.max(-0.05, Math.min(0.05, (points / 10) * COMPETITION_WEIGHT))
   return { delta, rawPoints }
 }
 
@@ -157,259 +89,75 @@ function sleep(ms: number): Promise<void> {
 export type UpdateResult = {
   updated: number
   errors: number
-  dates: string[]
   fixturesProcessed: number
 }
 
-type FplPlayerEntry = { id: number; elementType: number }
-
-async function fetchFplBootstrap(): Promise<Map<string, FplPlayerEntry>> {
-  const nameMap = new Map<string, FplPlayerEntry>()
-  try {
-    const res = await fetch('https://fantasy.premierleague.com/api/bootstrap-static/', {
-      headers: { 'User-Agent': 'Mozilla/5.0' },
-    })
-    if (!res.ok) return nameMap
-    const data = await res.json() as { elements: Array<{ id: number; first_name: string; second_name: string; element_type: number }> }
-    for (const el of data.elements) {
-      const full = normaliseName(`${el.first_name} ${el.second_name}`)
-      nameMap.set(full, { id: el.id, elementType: el.element_type })
-    }
-  } catch {}
-  return nameMap
+type FplFixture = {
+  id: number
+  event: number
+  finished: boolean
+  kickoff_time: string
+  team_h: number
+  team_a: number
+  team_h_score: number
+  team_a_score: number
 }
 
-const fplHistoryCache = new Map<number, Array<{ round: number; clearances_blocks_interceptions: number; tackles: number; saves: number; goals_conceded: number }>>()
-
-async function fetchFplGwStats(fplId: number, round: number): Promise<FplStats | null> {
-  if (!fplHistoryCache.has(fplId)) {
-    try {
-      const res = await fetch(`https://fantasy.premierleague.com/api/element-summary/${fplId}/`, {
-        headers: { 'User-Agent': 'Mozilla/5.0' },
-      })
-      if (!res.ok) return null
-      const data = await res.json() as { history: Array<{ round: number; clearances_blocks_interceptions: number; tackles: number; saves: number; goals_conceded: number }> }
-      fplHistoryCache.set(fplId, data.history)
-    } catch {
-      return null
-    }
-  }
-  const history = fplHistoryCache.get(fplId)!
-  const gw = history.find(h => h.round === round)
-  if (!gw) return null
-  return {
-    elementType: 0,
-    round,
-    clearancesBlocksInterceptions: gw.clearances_blocks_interceptions,
-    tackles: gw.tackles,
-    saves: gw.saves,
-    goalsConceded: gw.goals_conceded,
-  }
-}
-
-// Determine the current FPL round by sampling one player's history
-async function fetchCurrentFplRound(fplByName: Map<string, FplPlayerEntry>): Promise<number | null> {
-  const sample = fplByName.values().next().value as FplPlayerEntry | undefined
-  if (!sample) return null
-  try {
-    const res = await fetch(`https://fantasy.premierleague.com/api/element-summary/${sample.id}/`, {
-      headers: { 'User-Agent': 'Mozilla/5.0' },
-    })
-    if (!res.ok) return null
-    const data = await res.json() as { history: Array<{ round: number; clearances_blocks_interceptions: number; tackles: number; saves: number; goals_conceded: number }> }
-    fplHistoryCache.set(sample.id, data.history)
-    if (data.history.length > 0) return data.history[data.history.length - 1].round
-  } catch {}
-  return null
-}
-
-// Process all completed PL fixtures on a single date.
-// Returns per-player results: delta, stats, match data — does NOT write to DB.
-type MatchResult = {
-  playerId: string
-  delta: number
-  rawPoints: number
-  priceAfter: number
-  priceBefore: number
-  opponent: string
-  result: string
-  goals: number
-  assists: number
+type FplHistoryEntry = {
+  fixture: number
+  round: number
+  was_home: boolean
+  kickoff_time: string
   minutes: number
-  cleanSheet: boolean
-  yellowCard: boolean
-  redCard: boolean
-  shotsOnTarget: number
-  tackles: number
+  goals_scored: number
+  assists: number
+  clean_sheets: number
+  goals_conceded: number
+  yellow_cards: number
+  red_cards: number
   saves: number
-  goalsConceded: number
-  cbits: number
+  clearances_blocks_interceptions: number
+  tackles: number
+  starts: number
+  total_points: number
+  team_h_score: number
+  team_a_score: number
 }
 
-async function processDate(
-  dateStr: string,
-  playerByName: Map<string, { id: string; name: string; price: number; status: string }>,
-  fplByName: Map<string, FplPlayerEntry>,
-  currentFplRound: number | null,
-  log: boolean,
-): Promise<{ matches: MatchResult[]; seenIds: Set<string>; fixturesProcessed: number }> {
-  const espnDate = dateStr.replace(/-/g, '')
-  const matches: MatchResult[] = []
-  const seenIds = new Set<string>()
-  let fixturesProcessed = 0
+type FplBootstrap = {
+  elements: Array<{
+    id: number
+    first_name: string
+    second_name: string
+    element_type: number
+    team: number
+  }>
+  teams: Array<{ id: number; name: string }>
+}
 
-  const scoreboardRes = await fetch(
-    `https://site.api.espn.com/apis/site/v2/sports/soccer/${LEAGUE.slug}/scoreboard?dates=${espnDate}`,
-    { headers: { 'Accept-Encoding': 'gzip' } }
-  )
-  if (!scoreboardRes.ok) return { matches, seenIds, fixturesProcessed }
+// Cache scoped to a single runUpdate() call — cleared between cron runs
+let fplHistoryCache: Map<number, FplHistoryEntry[]> | null = null
 
-  const scoreboard = await scoreboardRes.json() as { events?: unknown[] }
-  const events = (scoreboard.events ?? []) as Array<{ id: string; status: { type: { completed: boolean } } }>
-  const completedEvents = events.filter(e => e.status.type.completed)
-
-  if (log && completedEvents.length > 0) {
-    console.log(`  ${dateStr}: ${completedEvents.length} completed PL fixture(s)`)
+async function fetchFplHistory(fplId: number): Promise<FplHistoryEntry[]> {
+  if (fplHistoryCache!.has(fplId)) return fplHistoryCache!.get(fplId)!
+  await sleep(60)
+  try {
+    const res = await fetch(`https://fantasy.premierleague.com/api/element-summary/${fplId}/`, {
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+    })
+    if (!res.ok) return []
+    const data = await res.json() as { history: FplHistoryEntry[] }
+    fplHistoryCache!.set(fplId, data.history)
+    return data.history
+  } catch {
+    return []
   }
-
-  // Accumulate per-player delta within this date (a player plays only once per day)
-  const dayDeltas = new Map<string, MatchResult>()
-
-  for (const event of completedEvents) {
-    await sleep(100)
-    const summaryRes = await fetch(
-      `https://site.api.espn.com/apis/site/v2/sports/soccer/${LEAGUE.slug}/summary?event=${event.id}`,
-      { headers: { 'Accept-Encoding': 'gzip' } }
-    )
-    if (!summaryRes.ok) continue
-
-    const summary = await summaryRes.json() as { rosters?: unknown[]; header?: unknown; keyEvents?: unknown[] }
-
-    const header = summary.header as {
-      competitions?: Array<{ competitors: Array<{ homeAway: string; score: string; team: { displayName: string } }> }>
-    } | undefined
-    const competitors = header?.competitions?.[0]?.competitors ?? []
-    const homeTeam  = competitors.find(c => c.homeAway === 'home')
-    const awayTeam  = competitors.find(c => c.homeAway === 'away')
-    const homeScore = parseInt(homeTeam?.score ?? '0', 10)
-    const awayScore = parseInt(awayTeam?.score ?? '0', 10)
-    const homeTeamName = homeTeam?.team?.displayName ?? ''
-    const awayTeamName = awayTeam?.team?.displayName ?? ''
-
-    const subOutMinute = new Map<string, number>()
-    const subInMinute  = new Map<string, number>()
-    const keyEvents = (summary.keyEvents ?? []) as Array<{
-      type: { type: string }; clock?: { displayValue: string }; participants?: Array<{ athlete: { id: string } }>
-    }>
-    for (const ke of keyEvents) {
-      if (ke.type.type !== 'substitution') continue
-      const minute = parseInt((ke.clock?.displayValue ?? '0').replace("'", ''), 10) || 0
-      const parts  = ke.participants ?? []
-      if (parts[0]) subInMinute.set(parts[0].athlete.id, minute)
-      if (parts[1]) subOutMinute.set(parts[1].athlete.id, minute)
-    }
-
-    const rosters = (summary.rosters ?? []) as Array<{
-      homeAway: string
-      roster: Array<{
-        athlete: { id: string; fullName: string }
-        position: { abbreviation: string }
-        starter: boolean; subbedIn: boolean; subbedOut: boolean
-        stats: Array<{ name: string; value: number }>
-      }>
-    }>
-
-    let matched = 0
-    for (const teamRoster of rosters) {
-      const isHome    = teamRoster.homeAway === 'home'
-      const teamScore = isHome ? homeScore : awayScore
-      const oppScore  = isHome ? awayScore : homeScore
-      const opponent  = isHome ? awayTeamName : homeTeamName
-
-      for (const rp of teamRoster.roster) {
-        if (!rp.starter && !rp.subbedIn) continue
-
-        const dbPlayer = playerByName.get(normaliseName(rp.athlete.fullName))
-        if (!dbPlayer) continue
-        seenIds.add(dbPlayer.id)
-
-        const statMap: Record<string, number> = {}
-        for (const s of rp.stats) statMap[s.name] = s.value
-        const espnStats: EspnPlayerStats = {
-          totalGoals:    statMap['totalGoals']    ?? 0,
-          goalAssists:   statMap['goalAssists']   ?? 0,
-          yellowCards:   statMap['yellowCards']   ?? 0,
-          redCards:      statMap['redCards']      ?? 0,
-          shotsOnTarget: statMap['shotsOnTarget'] ?? 0,
-        }
-
-        const athleteId     = rp.athlete.id
-        const subbedOutMin  = subOutMinute.get(athleteId) ?? 0
-        const subbedInMin   = subInMinute.get(athleteId)  ?? 0
-
-        let fplStats: FplStats | undefined
-        if (currentFplRound !== null) {
-          const fplEntry = fplByName.get(normaliseName(rp.athlete.fullName))
-          if (fplEntry) {
-            await sleep(50)
-            const gwStats = await fetchFplGwStats(fplEntry.id, currentFplRound)
-            if (gwStats) fplStats = { ...gwStats, elementType: fplEntry.elementType }
-          }
-        }
-
-        const { delta, rawPoints } = computePerformanceDelta(
-          espnStats, rp.position.abbreviation,
-          rp.starter, rp.subbedOut, rp.subbedIn,
-          subbedOutMin, subbedInMin,
-          teamScore, oppScore, fplStats,
-        )
-
-        const minutes = (() => {
-          if (!rp.starter && !rp.subbedIn) return 0
-          if (rp.starter && !rp.subbedOut) return 90
-          if (rp.starter) return subbedOutMin || 60
-          return subbedOutMin > 0 ? subbedOutMin - subbedInMin : 90 - subbedInMin
-        })()
-
-        const won  = teamScore > oppScore
-        const drew = teamScore === oppScore
-
-        // A player can only play once per day — overwrite if same day (shouldn't happen)
-        dayDeltas.set(dbPlayer.id, {
-          playerId:       dbPlayer.id,
-          delta,
-          rawPoints,
-          priceAfter:     0, // filled after price update
-          priceBefore:    Number(dbPlayer.price),
-          opponent,
-          result:         `${teamScore}-${oppScore} ${won ? 'W' : drew ? 'D' : 'L'}`,
-          goals:          espnStats.totalGoals,
-          assists:        espnStats.goalAssists,
-          minutes,
-          cleanSheet:     oppScore === 0,
-          yellowCard:     espnStats.yellowCards > 0,
-          redCard:        espnStats.redCards > 0,
-          shotsOnTarget:  espnStats.shotsOnTarget,
-          tackles:        fplStats?.tackles ?? 0,
-          saves:          fplStats?.saves   ?? 0,
-          goalsConceded:  fplStats?.goalsConceded ?? 0,
-          cbits:          fplStats?.clearancesBlocksInterceptions ?? 0,
-        })
-        matched++
-      }
-    }
-    if (log) console.log(`    ${homeTeamName} vs ${awayTeamName}: ${matched} PLX players matched`)
-    fixturesProcessed++
-  }
-
-  matches.push(...dayDeltas.values())
-  return { matches, seenIds, fixturesProcessed }
 }
 
 export async function runUpdate(options: {
   supabaseUrl?: string
   serviceRoleKey?: string
-  targetDate?: string
+  targetRound?: number
   verbose?: boolean
 }): Promise<UpdateResult> {
   const supabaseUrl    = options.supabaseUrl    ?? process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -419,131 +167,185 @@ export async function runUpdate(options: {
   const supabase = createClient(supabaseUrl, serviceRoleKey)
   const log      = options.verbose !== false
 
-  // The cron fires at midnight UTC. Scan yesterday + 2 days ago to catch
-  // both single-day midweek fixtures and double-matchday GW weekends.
-  const datesToScan: string[] = options.targetDate
-    ? [options.targetDate]
-    : [
-        new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
-        new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
-      ]
+  fplHistoryCache = new Map()
 
-  if (log) console.log(`Running price update for: ${datesToScan.join(', ')}`)
+  // --- FPL bootstrap ---
+  if (log) console.log('Fetching FPL bootstrap...')
+  const bootstrapRes = await fetch('https://fantasy.premierleague.com/api/bootstrap-static/', {
+    headers: { 'User-Agent': 'Mozilla/5.0' },
+  })
+  if (!bootstrapRes.ok) throw new Error('FPL bootstrap failed')
+  const bootstrap = await bootstrapRes.json() as FplBootstrap
 
-  const { data: players, error: playersError } = await supabase
-    .from('players')
-    .select('id, name, price, status')
+  const teamNameById = new Map(bootstrap.teams.map(t => [t.id, t.name]))
+  const fplById      = new Map(bootstrap.elements.map(e => [e.id, e]))
+  const fplByName    = new Map<string, typeof bootstrap.elements[0]>()
+  for (const el of bootstrap.elements) {
+    fplByName.set(normaliseName(`${el.first_name} ${el.second_name}`), el)
+  }
+  if (log) console.log(`FPL bootstrap: ${bootstrap.elements.length} players, ${bootstrap.teams.length} teams`)
+
+  // Determine current round
+  let currentRound = options.targetRound ?? null
+  if (currentRound === null) {
+    const eventsRes = await fetch('https://fantasy.premierleague.com/api/bootstrap-static/', {
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+    })
+    // Pull from bootstrap events array
+    const eventsData = await eventsRes.json() as { events: Array<{ id: number; finished: boolean; is_current: boolean; is_next: boolean }> }
+    const currentEvent = eventsData.events.find(e => e.is_current) ?? eventsData.events.filter(e => e.finished).pop()
+    currentRound = currentEvent?.id ?? null
+  }
+  if (currentRound === null) throw new Error('Could not determine current FPL round')
+  if (log) console.log(`Current FPL round: ${currentRound}`)
+
+  // --- FPL fixtures for this round ---
+  if (log) console.log(`Fetching GW${currentRound} fixtures...`)
+  const fixturesRes = await fetch(`https://fantasy.premierleague.com/api/fixtures/?event=${currentRound}`, {
+    headers: { 'User-Agent': 'Mozilla/5.0' },
+  })
+  if (!fixturesRes.ok) throw new Error('FPL fixtures fetch failed')
+  const fixtures = await fixturesRes.json() as FplFixture[]
+  const finishedFixtures = fixtures.filter(f => f.finished)
+  if (log) console.log(`${finishedFixtures.length} finished fixtures in GW${currentRound}`)
+
+  // --- Load PLX players ---
+  const { data: players, error: playersError } = await supabase.from('players').select('id, name, price, status, market_value')
   if (playersError) throw playersError
-  if (log) console.log(`${players.length} players loaded`)
+  if (log) console.log(`${players.length} PLX players loaded`)
 
   const playerByName = new Map<string, typeof players[0]>()
   for (const p of players) playerByName.set(normaliseName(p.name), p)
 
-  const fplByName = await fetchFplBootstrap()
-  if (log) console.log(`FPL bootstrap: ${fplByName.size} players`)
-
-  const currentFplRound = await fetchCurrentFplRound(fplByName)
-  if (log) console.log(`FPL current round: ${currentFplRound ?? 'unknown'}`)
-
-  // Live price map — updated after each date so each day builds on the previous
+  // Live price map — updated after each fixture write so multi-fixture days compound correctly
   const livePrice = new Map<string, number>()
   for (const p of players) livePrice.set(p.id, Number(p.price))
 
-  const allSeenIds    = new Set<string>()
-  let totalUpdated    = 0
-  let totalErrors     = 0
-  let totalFixtures   = 0
+  const allSeenIds = new Set<string>()
+  let totalUpdated = 0
+  let totalErrors  = 0
 
-  for (const dateStr of datesToScan) {
-    // Skip if we already have price_history rows for this date (idempotent)
-    const dateStart = `${dateStr}T00:00:00.000Z`
-    const dateEnd   = `${dateStr}T23:59:59.999Z`
+  // --- Process each finished fixture ---
+  for (const fixture of finishedFixtures) {
+    const homeTeamName = teamNameById.get(fixture.team_h) ?? `Team ${fixture.team_h}`
+    const awayTeamName = teamNameById.get(fixture.team_a) ?? `Team ${fixture.team_a}`
+    const kickoffDate  = fixture.kickoff_time.slice(0, 10)
+    const recordedAt   = `${kickoffDate}T23:00:00.000Z`
+
+    if (log) console.log(`\n  ${homeTeamName} ${fixture.team_h_score}-${fixture.team_a_score} ${awayTeamName} (${kickoffDate})`)
+
+    // Idempotency: skip if already processed (check by fixture id stored in match_data or by date+teams)
     const { count: existing } = await supabase
-      .from('price_history')
+      .from('player_performance_history')
       .select('*', { count: 'exact', head: true })
-      .gte('recorded_at', dateStart)
-      .lte('recorded_at', dateEnd)
+      .eq('recorded_at', recordedAt)
+      .not('match_data->fixture_id', 'is', null)
+      .eq('match_data->>fixture_id', String(fixture.id))
     if ((existing ?? 0) > 0) {
-      if (log) console.log(`${dateStr}: already processed (${existing} rows), skipping`)
+      if (log) console.log(`    Already processed (${existing} rows), skipping`)
       continue
     }
 
-    // Build a playerByName map with live prices for this date
-    const livePlayers = new Map<string, { id: string; name: string; price: number; status: string }>()
-    for (const p of players) {
-      livePlayers.set(normaliseName(p.name), { ...p, price: livePrice.get(p.id) ?? Number(p.price) })
-    }
+    let matched = 0
 
-    const { matches, seenIds, fixturesProcessed } = await processDate(
-      dateStr, livePlayers, fplByName, currentFplRound, log
-    )
+    // Find all FPL players who have a history entry for this fixture
+    for (const fplEl of bootstrap.elements) {
+      const dbPlayer = playerByName.get(normaliseName(`${fplEl.first_name} ${fplEl.second_name}`))
+      if (!dbPlayer) continue
 
-    for (const id of seenIds) allSeenIds.add(id)
-    totalFixtures += fixturesProcessed
+      // Only process players from the two teams in this fixture
+      if (fplEl.team !== fixture.team_h && fplEl.team !== fixture.team_a) continue
 
-    if (matches.length === 0) continue
+      const history = await fetchFplHistory(fplEl.id)
+      const entry   = history.find(h => h.fixture === fixture.id)
+      if (!entry) continue
+      if (entry.minutes === 0 && entry.starts === 0) continue
 
-    // The recorded_at for this batch = end of match day (23:00 UTC that date)
-    const recordedAt = `${dateStr}T23:00:00.000Z`
+      allSeenIds.add(dbPlayer.id)
 
-    for (const m of matches) {
-      const priceBefore = livePrice.get(m.playerId) ?? m.priceBefore
-      const newPrice    = Math.max(priceBefore * (1 + m.delta), 0.01)
-      const priceAfter  = Math.round(newPrice * 100) / 100
+      const isHome   = fplEl.team === fixture.team_h
+      const teamScore = isHome ? fixture.team_h_score : fixture.team_a_score
+      const oppScore  = isHome ? fixture.team_a_score : fixture.team_h_score
+      const opponent  = isHome ? awayTeamName : homeTeamName
+      const won       = teamScore > oppScore
+      const drew      = teamScore === oppScore
+      const pos       = fplElementTypeToPos(fplEl.element_type)
+
+      const { delta, rawPoints } = computePerformanceDelta(
+        pos,
+        entry.goals_scored,
+        entry.assists,
+        entry.clean_sheets === 1,
+        entry.goals_conceded,
+        entry.clearances_blocks_interceptions,
+        entry.tackles,
+        entry.saves,
+        entry.yellow_cards,
+        entry.red_cards,
+        entry.minutes,
+        teamScore,
+        oppScore,
+      )
+
+      const priceBefore = livePrice.get(dbPlayer.id) ?? Number(dbPlayer.price)
+      const priceAfter  = Math.round(Math.max(priceBefore * (1 + delta), 0.01) * 100) / 100
       const priceDiff   = Math.round((priceAfter - priceBefore) * 100) / 100
 
       const { error: updateError } = await supabase
         .from('players')
         .update({ price: priceAfter, price_change_24h: priceDiff, updated_at: recordedAt })
-        .eq('id', m.playerId)
+        .eq('id', dbPlayer.id)
 
       if (updateError) { totalErrors++; continue }
+      livePrice.set(dbPlayer.id, priceAfter)
 
-      livePrice.set(m.playerId, priceAfter)
-
-      await supabase
-        .from('price_history')
-        .insert({ player_id: m.playerId, price: priceAfter, recorded_at: recordedAt })
+      await supabase.from('price_history').insert({
+        player_id:   dbPlayer.id,
+        price:       priceAfter,
+        recorded_at: recordedAt,
+      })
 
       try {
         await supabase.from('player_performance_history').insert({
-          player_id:             m.playerId,
+          player_id:             dbPlayer.id,
           recorded_at:           recordedAt,
           price_before:          priceBefore,
           price_after:           priceAfter,
-          performance_delta_pct: m.delta,
+          performance_delta_pct: delta,
           demand_delta_pct:      null,
-          raw_points:            m.rawPoints,
-          competition_weight:    LEAGUE.weight,
+          raw_points:            rawPoints,
+          competition_weight:    COMPETITION_WEIGHT,
           match_data: {
-            opponent:        m.opponent,
-            result:          m.result,
-            goals:           m.goals,
-            assists:         m.assists,
-            minutes:         m.minutes,
-            clean_sheet:     m.cleanSheet,
-            yellow_card:     m.yellowCard,
-            red_card:        m.redCard,
-            shots_on_target: m.shotsOnTarget,
-            tackles:         m.tackles,
-            saves:           m.saves,
-            goals_conceded:  m.goalsConceded,
-            cbits:           m.cbits,
+            fixture_id:      fixture.id,
+            opponent,
+            result:          `${teamScore}-${oppScore} ${won ? 'W' : drew ? 'D' : 'L'}`,
+            goals:           entry.goals_scored,
+            assists:         entry.assists,
+            minutes:         entry.minutes,
+            clean_sheet:     entry.clean_sheets === 1,
+            yellow_card:     entry.yellow_cards > 0,
+            red_card:        entry.red_cards > 0,
+            shots_on_target: 0,
+            tackles:         entry.tackles,
+            saves:           entry.saves,
+            goals_conceded:  entry.goals_conceded,
+            cbits:           entry.clearances_blocks_interceptions,
           },
         })
-      } catch (histErr) {
-        console.error(`Perf history insert failed for ${m.playerId}:`, histErr)
+      } catch (err) {
+        console.error(`Perf history insert failed for ${dbPlayer.id}:`, err)
       }
 
+      matched++
       totalUpdated++
     }
 
-    if (log) console.log(`  ${dateStr}: ${matches.length} players updated`)
+    if (log) console.log(`    ${matched} PLX players updated`)
   }
 
-  if (log) console.log(`\nTotal: ${totalUpdated} updated, ${totalErrors} errors, ${totalFixtures} fixtures`)
+  if (log) console.log(`\nTotal: ${totalUpdated} updated, ${totalErrors} errors`)
 
-  // Clear stale injury status for anyone who played
+  // --- Clear stale injury status ---
   if (allSeenIds.size > 0) {
     const toActivate = Array.from(allSeenIds).filter(id => {
       const p = players.find(pl => pl.id === id)
@@ -704,5 +506,5 @@ export async function runUpdate(options: {
   }
   if (log) console.log(`Net worth snapshots: ${(portfolios ?? []).length} users`)
 
-  return { updated: totalUpdated, errors: totalErrors, dates: datesToScan, fixturesProcessed: totalFixtures }
+  return { updated: totalUpdated, errors: totalErrors, fixturesProcessed: finishedFixtures.length }
 }
