@@ -188,7 +188,7 @@ function sleep(ms: number): Promise<void> {
 export type UpdateResult = {
   updated: number
   errors: number
-  date: string
+  dates: string[]
   fixturesProcessed: number
 }
 
@@ -250,13 +250,19 @@ export async function runUpdate(options: {
   if (!supabaseUrl || !serviceRoleKey) throw new Error('Missing Supabase credentials')
 
   const supabase = createClient(supabaseUrl, serviceRoleKey)
-  // Default to yesterday UTC — matches that ended Saturday evening are queried
-  // at midnight Sunday, so "today" would return 0 completed fixtures.
-  const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
-  const today     = options.targetDate ?? yesterday
-  const log       = options.verbose !== false
+  const log = options.verbose !== false
 
-  if (log) console.log(`Running price update for ${today}`)
+  // Build the date window to scan. The cron fires at midnight UTC, so "today"
+  // has no completed fixtures yet. We scan yesterday + the day before to catch
+  // both single-day midweek fixtures and double-matchday GW weekends.
+  const datesToScan: string[] = options.targetDate
+    ? [options.targetDate]
+    : [
+        new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+        new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+      ]
+
+  if (log) console.log(`Running price update for dates: ${datesToScan.join(', ')}`)
 
   // Load all players from DB
   const { data: players, error: playersError } = await supabase
@@ -276,18 +282,12 @@ export async function runUpdate(options: {
   const fplByName = await fetchFplBootstrap()
   if (log) console.log(`FPL bootstrap: ${fplByName.size} players loaded`)
 
-  // Determine current FPL gameweek from today's date
-  // FPL GW history is indexed by round — we find the most recently completed round
-  // by checking which GW deadline has passed. We fetch this lazily when needed.
   let currentFplRound: number | null = null
-
-  // ESPN date format: YYYYMMDD
-  const espnDate = today.replace(/-/g, '')
 
   // Tracks players seen in any completed fixture — used to clear stale injury status
   const seenPlayerIds = new Set<string>()
 
-  // Accumulate per-player deltas across all leagues
+  // Accumulate per-player deltas across all dates + leagues
   type PlayerEntry = {
     totalDelta: number
     bestWeight: number
@@ -307,6 +307,10 @@ export async function runUpdate(options: {
   }
   const playerDeltas = new Map<string, PlayerEntry>()
   let fixturesProcessed = 0
+
+  for (const dateStr of datesToScan) {
+    const espnDate = dateStr.replace(/-/g, '')
+    if (log) console.log(`Scanning ${dateStr}...`)
 
   for (const league of LEAGUES) {
     const scoreboardRes = await fetch(
@@ -502,6 +506,7 @@ export async function runUpdate(options: {
       fixturesProcessed++
     }
   }
+  } // end datesToScan loop
 
   // Apply price updates
   let updated = 0
@@ -739,5 +744,5 @@ export async function runUpdate(options: {
   }
   if (log) console.log(`Net worth snapshots: ${(portfolios ?? []).length} users`)
 
-  return { updated, errors, date: today, fixturesProcessed }
+  return { updated, errors, dates: datesToScan, fixturesProcessed }
 }
