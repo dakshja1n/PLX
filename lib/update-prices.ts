@@ -43,11 +43,19 @@ function computePerformanceDelta(
   const won  = teamScore > oppScore
   const drew = teamScore === oppScore
 
+  // For very short appearances (<15 min), team-based defensive stats are unfair —
+  // the player can't influence GC/CS for the 75+ mins they weren't on the pitch
+  const shortSub = minutes < 15
+  const effectiveCleanSheet  = shortSub ? false : cleanSheet
+  const effectiveGoalsConceded = shortSub ? 0 : goalsConceded
+
   const goalPts:   Record<PosBucket, number> = { GK: 8, DEF: 6, MID: 5, FWD: 4 }
   const assistPts: Record<PosBucket, number> = { GK: 3, DEF: 3, MID: 3, FWD: 3 }
   const csPts:     Record<PosBucket, number> = { GK: 4, DEF: 4, MID: 1, FWD: 0 }
   const winPts:    Record<PosBucket, number> = { GK: 1, DEF: 1, MID: 1, FWD: 1 }
   const lossPts:   Record<PosBucket, number> = { GK: -1, DEF: -1, MID: -1, FWD: -1 }
+
+  const minFrac = minutes / 90
 
   let points = 0
   points += goals        * goalPts[pos]
@@ -55,31 +63,31 @@ function computePerformanceDelta(
   points -= ownGoals     * 6
   points -= penaltiesMissed * 2
   if (pos === 'GK') points += penaltiesSaved * 5
-  if (cleanSheet)        points += csPts[pos]
-  if (won)               points += winPts[pos]
-  if (!won && !drew)     points += lossPts[pos]
+  if (effectiveCleanSheet)    points += csPts[pos]
+  if (won)                    points += winPts[pos]  * minFrac
+  if (!won && !drew)          points += lossPts[pos] * minFrac
   points -= yellowCards  * 1.5
   points -= redCards     * 5
   if (minutes >= 88)     points += 0.5
-  else if (minutes < 60) points -= 0.5
 
   // Defensive multiplier score
   let defScore = goals * 3 + assists * 1.5
   if (pos === 'GK') {
-    if (cleanSheet) defScore += 4
-    defScore -= goalsConceded * 0.5
+    if (effectiveCleanSheet) defScore += 4
+    defScore -= effectiveGoalsConceded * 0.5
     defScore += saves * 0.3
   } else if (pos === 'DEF') {
-    if (cleanSheet) defScore += 4
-    defScore -= goalsConceded * 0.3
+    if (effectiveCleanSheet) defScore += 4
+    defScore -= effectiveGoalsConceded * 0.3
     defScore += cbi * 0.2 + tackles * 0.2 + recoveries * 0.05
   } else if (pos === 'MID') {
-    if (cleanSheet) defScore += 1
-    defScore -= goalsConceded / 3
+    if (effectiveCleanSheet) defScore += 1
+    defScore -= effectiveGoalsConceded / 3
     defScore += cbi * 0.1 + tackles * 0.1 + recoveries * 0.05
     defScore += (goals - xG) * 1.5
     defScore += xA * 1.0
   } else if (pos === 'FWD') {
+    // FWDs: pure attacking contribution only, no defensive penalty
     defScore += (goals - xG) * 1.5
     defScore += xA * 1.0
   }
@@ -271,7 +279,11 @@ export async function runUpdate(options: {
 
     // Find all FPL players who have a history entry for this fixture
     for (const fplEl of bootstrap.elements) {
-      const dbPlayer = playerByName.get(normaliseName(`${fplEl.first_name} ${fplEl.second_name}`))
+      // Primary match: full name. Fallback: first word only (handles mononyms like Estêvão)
+      const fplFullName  = normaliseName(`${fplEl.first_name} ${fplEl.second_name}`)
+      const fplFirstWord = fplEl.first_name ? normaliseName(fplEl.first_name).split(' ')[0] : ''
+      const dbPlayer = playerByName.get(fplFullName)
+        ?? (fplFirstWord ? playerByName.get(fplFirstWord) : undefined)
       if (!dbPlayer) continue
 
       // Only process players from the two teams in this fixture

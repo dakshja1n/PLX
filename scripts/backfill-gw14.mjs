@@ -50,25 +50,28 @@ function computeDelta(pos, goals, assists, cleanSheet, goalsConceded, cbi, tackl
   if (minutes === 0) return { delta: 0, rawPoints: 0 }
   const won  = teamScore > oppScore
   const drew = teamScore === oppScore
+  const shortSub = minutes < 15
+  const effectiveCleanSheet    = shortSub ? false : cleanSheet
+  const effectiveGoalsConceded = shortSub ? 0 : goalsConceded
   const goalPts   = { GK: 8, DEF: 6, MID: 5, FWD: 4 }
   const assistPts = { GK: 3, DEF: 3, MID: 3, FWD: 3 }
   const csPts     = { GK: 4, DEF: 4, MID: 1, FWD: 0 }
   const winPts    = { GK: 1, DEF: 1, MID: 1, FWD: 1 }
   const lossPts   = { GK: -1, DEF: -1, MID: -1, FWD: -1 }
+  const minFrac = minutes / 90
   let points = goals * goalPts[pos] + assists * assistPts[pos]
   points -= ownGoals * 6 + penMissed * 2
   if (pos === 'GK') points += penSaved * 5
-  if (cleanSheet)        points += csPts[pos]
-  if (won)               points += winPts[pos]
-  if (!won && !drew)     points += lossPts[pos]
+  if (effectiveCleanSheet)    points += csPts[pos]
+  if (won)                    points += winPts[pos]  * minFrac
+  if (!won && !drew)          points += lossPts[pos] * minFrac
   points -= yellows * 1.5 + reds * 5
-  if (minutes >= 88)     points += 0.5
-  else if (minutes < 60) points -= 0.5
+  if (minutes >= 88) points += 0.5
 
   let defScore = goals * 3 + assists * 1.5
-  if (pos === 'GK')       { if (cleanSheet) defScore += 4; defScore -= goalsConceded * 0.5; defScore += saves * 0.3 }
-  else if (pos === 'DEF') { if (cleanSheet) defScore += 4; defScore -= goalsConceded * 0.3; defScore += cbi * 0.2 + tackles * 0.2 + recoveries * 0.05 }
-  else if (pos === 'MID') { if (cleanSheet) defScore += 1; defScore -= goalsConceded / 3; defScore += cbi * 0.1 + tackles * 0.1 + recoveries * 0.05; defScore += (goals - xG) * 1.5; defScore += xA * 1.0 }
+  if (pos === 'GK')       { if (effectiveCleanSheet) defScore += 4; defScore -= effectiveGoalsConceded * 0.5; defScore += saves * 0.3 }
+  else if (pos === 'DEF') { if (effectiveCleanSheet) defScore += 4; defScore -= effectiveGoalsConceded * 0.3; defScore += cbi * 0.2 + tackles * 0.2 + recoveries * 0.05 }
+  else if (pos === 'MID') { if (effectiveCleanSheet) defScore += 1; defScore -= effectiveGoalsConceded / 3; defScore += cbi * 0.1 + tackles * 0.1 + recoveries * 0.05; defScore += (goals - xG) * 1.5; defScore += xA * 1.0 }
   else if (pos === 'FWD') { defScore += (goals - xG) * 1.5; defScore += xA * 1.0 }
   defScore -= yellows + reds * 3
   const mult = defScore >= 6 ? 1.3 : defScore >= 3 ? 1.1 : defScore >= 1 ? 1.0 : 0.9
@@ -154,7 +157,10 @@ for (const fixture of finished) {
   for (const fplEl of bootstrap.elements) {
     if (fplEl.team !== fixture.team_h && fplEl.team !== fixture.team_a) continue
 
-    const dbPlayer = playerByName.get(normaliseName(`${fplEl.first_name} ${fplEl.second_name}`))
+    const fplFullName  = normaliseName(`${fplEl.first_name} ${fplEl.second_name}`)
+    const fplFirstWord = fplEl.first_name ? normaliseName(fplEl.first_name).split(' ')[0] : ''
+    const dbPlayer = playerByName.get(fplFullName)
+      ?? (fplFirstWord ? playerByName.get(fplFirstWord) : undefined)
     if (!dbPlayer) continue
 
     // Fetch history if not cached

@@ -168,7 +168,7 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
               <th scope="col" className={cn(th,'text-right')}>
                 <button
                   onClick={() => setExpanded(e => !e)}
-                  className="font-mono text-[10px] tracking-widest text-muted-foreground hover:text-foreground transition-colors"
+                  className="font-mono text-[10px] tracking-widest border border-border/60 rounded px-1.5 py-0.5 text-muted-foreground hover:text-foreground hover:border-border transition-colors"
                   title={expanded ? 'Show fewer stats' : 'Show more stats'}
                 >
                   {expanded ? '−' : '+'}
