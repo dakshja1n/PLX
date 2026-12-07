@@ -241,7 +241,7 @@ export function TradingDesk() {
   }
 
   if (loading) return (
-    <div className="flex h-screen items-center justify-center bg-background text-foreground text-sm">
+    <div className="flex h-screen items-center justify-center bg-background text-foreground text-base">
       Loading market data...
     </div>
   )

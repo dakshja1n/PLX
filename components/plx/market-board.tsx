@@ -96,10 +96,10 @@ export function MarketBoard({ players, selectedId, onSelect }: MarketBoardProps)
   return (
     <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-card" aria-labelledby="market-board-title">
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
-        <h2 id="market-board-title" className="font-mono text-xs font-semibold tracking-widest text-foreground">
+        <h2 id="market-board-title" className="font-mono text-sm font-semibold tracking-widest text-foreground">
           PLAYER MARKET BOARD
         </h2>
-        <span className="font-mono text-[10px] text-muted-foreground">{filtered.length} LISTED</span>
+        <span className="font-mono text-xs text-muted-foreground">{filtered.length} LISTED</span>
       </div>
 
       {/* Search */}
@@ -113,7 +113,7 @@ export function MarketBoard({ players, selectedId, onSelect }: MarketBoardProps)
             value={query}
             onChange={e => setQuery(e.target.value)}
             placeholder="Search name, club or ticker"
-            className="h-9 w-full rounded-md border border-input bg-background pr-3 pl-9 text-sm text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            className="h-9 w-full rounded-md border border-input bg-background pr-3 pl-9 text-base text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           />
         </div>
       </div>
@@ -128,7 +128,7 @@ export function MarketBoard({ players, selectedId, onSelect }: MarketBoardProps)
               type="button"
               onClick={() => setPosition(pos)}
               className={cn(
-                'rounded-sm px-2 py-1 font-mono text-[10px] font-semibold transition-colors',
+                'rounded-sm px-2 py-1 font-mono text-xs font-semibold transition-colors',
                 position === pos
                   ? 'bg-foreground text-background'
                   : 'bg-secondary text-muted-foreground hover:text-foreground',
@@ -144,7 +144,7 @@ export function MarketBoard({ players, selectedId, onSelect }: MarketBoardProps)
           <button
             type="button"
             onClick={() => setClubOpen(o => !o)}
-            className="flex h-7 items-center gap-1 rounded-sm border border-border bg-secondary px-2 font-mono text-[10px] text-muted-foreground hover:text-foreground"
+            className="flex h-7 items-center gap-1 rounded-sm border border-border bg-secondary px-2 font-mono text-xs text-muted-foreground hover:text-foreground"
           >
             <span className="max-w-[80px] truncate">{club === 'All' ? 'All Clubs' : club}</span>
             <ChevronDown className="size-3 shrink-0" />
@@ -157,7 +157,7 @@ export function MarketBoard({ players, selectedId, onSelect }: MarketBoardProps)
                   type="button"
                   onClick={() => { setClub(c); setClubOpen(false) }}
                   className={cn(
-                    'block w-full px-3 py-1.5 text-left font-mono text-[11px] hover:bg-accent',
+                    'block w-full px-3 py-1.5 text-left font-mono text-[13px] hover:bg-accent',
                     club === c ? 'text-foreground font-semibold' : 'text-muted-foreground',
                   )}
                 >
@@ -172,7 +172,7 @@ export function MarketBoard({ players, selectedId, onSelect }: MarketBoardProps)
       <div className="min-h-0 flex-1 overflow-y-auto">
         <table className="w-full text-left">
           <thead className="sticky top-0 bg-card">
-            <tr className="border-b border-border font-mono text-[10px] tracking-wider whitespace-nowrap text-muted-foreground">
+            <tr className="border-b border-border font-mono text-xs tracking-wider whitespace-nowrap text-muted-foreground">
               <th scope="col" className="px-3 py-2 font-medium">
                 <button type="button" onClick={() => toggleSort('name')} className="hover:text-foreground">
                   PLAYER <SortIcon k="name" />
@@ -213,19 +213,19 @@ export function MarketBoard({ players, selectedId, onSelect }: MarketBoardProps)
                       onClick={e => { e.stopPropagation(); onSelect(p.id) }}
                       className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
                     >
-                      <span className="block truncate text-sm font-medium text-foreground">{p.name}</span>
-                      <span className="block font-mono text-[10px] text-muted-foreground">
+                      <span className="block truncate text-base font-medium text-foreground">{p.name}</span>
+                      <span className="block font-mono text-xs text-muted-foreground">
                         {p.club} · {p.position}
                       </span>
                     </button>
                   </td>
                   <td className={cn(
-                    'px-1.5 py-2 text-right font-mono text-sm whitespace-nowrap tabular-nums transition-colors duration-300',
+                    'px-1.5 py-2 text-right font-mono text-base whitespace-nowrap tabular-nums transition-colors duration-300',
                     flash === 'up' ? 'text-gain' : flash === 'down' ? 'text-loss' : 'text-foreground',
                   )}>
                     {formatNumber(p.price)}
                   </td>
-                  <td className={cn('px-1.5 py-2 text-right font-mono text-xs whitespace-nowrap tabular-nums', pct >= 0 ? 'text-gain' : 'text-loss')}>
+                  <td className={cn('px-1.5 py-2 text-right font-mono text-sm whitespace-nowrap tabular-nums', pct >= 0 ? 'text-gain' : 'text-loss')}>
                     {formatPct(pct)}
                   </td>
                   <td className="py-2 pr-3 pl-1.5 text-right">
@@ -236,7 +236,7 @@ export function MarketBoard({ players, selectedId, onSelect }: MarketBoardProps)
             })}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={4} className="px-3 py-8 text-center text-sm text-muted-foreground">
+                <td colSpan={4} className="px-3 py-8 text-center text-base text-muted-foreground">
                   No players match your filters.
                 </td>
               </tr>
@@ -245,7 +245,7 @@ export function MarketBoard({ players, selectedId, onSelect }: MarketBoardProps)
         </table>
       </div>
 
-      <div className="flex items-center gap-4 border-t border-border px-4 py-2 font-mono text-[10px] text-muted-foreground">
+      <div className="flex items-center gap-4 border-t border-border px-4 py-2 font-mono text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5"><span className="size-1.5 rounded-full bg-gain" aria-hidden="true" /> Active</span>
         <span className="flex items-center gap-1.5 text-lock">⚠ Injured</span>
         <span className="flex items-center gap-1.5 text-loss">⊘ Suspended</span>

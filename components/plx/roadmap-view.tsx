@@ -9,16 +9,16 @@ export function RoadmapView({ mode, onModeChange }: { mode: ModeConfig; onModeCh
         <span className="flex size-12 items-center justify-center rounded-lg bg-secondary text-muted-foreground ring-1 ring-border">
           <Icon className="size-6" aria-hidden="true" />
         </span>
-        <span className="inline-flex items-center gap-1 rounded-full bg-lock/10 px-2 py-0.5 font-mono text-[10px] font-medium text-lock">
+        <span className="inline-flex items-center gap-1 rounded-full bg-lock/10 px-2 py-0.5 font-mono text-xs font-medium text-lock">
           <Lock className="size-3" aria-hidden="true" />
           Unlocks in {mode.tag}
         </span>
-        <h1 className="text-lg font-semibold text-foreground text-balance">{mode.title}</h1>
-        <p className="text-sm text-muted-foreground text-pretty">{mode.description}</p>
+        <h1 className="text-xl font-semibold text-foreground text-balance">{mode.title}</h1>
+        <p className="text-base text-muted-foreground text-pretty">{mode.description}</p>
         <button
           type="button"
           onClick={() => onModeChange('spot')}
-          className="mt-2 flex h-9 items-center gap-1.5 rounded-md bg-gain px-4 text-xs font-semibold text-primary-foreground transition-colors hover:bg-gain/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="mt-2 flex h-9 items-center gap-1.5 rounded-md bg-gain px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-gain/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ArrowLeft className="size-3.5" aria-hidden="true" />
           Back to Spot Desk

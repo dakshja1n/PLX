@@ -40,28 +40,28 @@ export function HomeHub({ players, holdings, trades, shortPositions, cash, holdi
         <section className="shrink-0 border-b border-border bg-card px-6 py-5" aria-label="Portfolio overview">
           <div className="flex items-end justify-between gap-8">
             <div>
-              <p className="font-mono text-[10px] tracking-widest text-muted-foreground mb-2">NET WORTH</p>
-              <p className="font-mono text-4xl font-semibold tabular-nums text-foreground leading-none">
+              <p className="font-mono text-xs tracking-widest text-muted-foreground mb-2">NET WORTH</p>
+              <p className="font-mono text-5xl font-semibold tabular-nums text-foreground leading-none">
                 {formatUSD(netWorth)}
               </p>
-              <p className={cn('mt-2 font-mono text-sm tabular-nums', pnlPositive ? 'text-gain' : 'text-loss')}>
+              <p className={cn('mt-2 font-mono text-base tabular-nums', pnlPositive ? 'text-gain' : 'text-loss')}>
                 {pnlPositive ? '+' : ''}{formatUSD(pnl24h)}
-                <span className="ml-1.5 text-muted-foreground text-xs">{formatPct(pnlPct)} today</span>
+                <span className="ml-1.5 text-muted-foreground text-sm">{formatPct(pnlPct)} today</span>
               </p>
             </div>
 
             <dl className="flex items-end gap-8 font-mono pb-0.5">
               <div className="text-right">
-                <dt className="text-[10px] tracking-widest text-muted-foreground mb-1">CASH</dt>
-                <dd className="text-base font-medium text-foreground tabular-nums">{formatUSD(cash)}</dd>
+                <dt className="text-xs tracking-widest text-muted-foreground mb-1">CASH</dt>
+                <dd className="text-lg font-medium text-foreground tabular-nums">{formatUSD(cash)}</dd>
               </div>
               <div className="text-right">
-                <dt className="text-[10px] tracking-widest text-muted-foreground mb-1">HOLDINGS</dt>
-                <dd className="text-base font-medium text-foreground tabular-nums">{formatUSD(holdingsValue)}</dd>
+                <dt className="text-xs tracking-widest text-muted-foreground mb-1">HOLDINGS</dt>
+                <dd className="text-lg font-medium text-foreground tabular-nums">{formatUSD(holdingsValue)}</dd>
               </div>
               <div className="text-right">
-                <dt className="text-[10px] tracking-widest text-muted-foreground mb-1">POSITIONS</dt>
-                <dd className="text-base font-medium text-foreground tabular-nums">{holdings.length + shortPositions.length}</dd>
+                <dt className="text-xs tracking-widest text-muted-foreground mb-1">POSITIONS</dt>
+                <dd className="text-lg font-medium text-foreground tabular-nums">{holdings.length + shortPositions.length}</dd>
               </div>
             </dl>
           </div>
@@ -102,19 +102,19 @@ export function HomeHub({ players, holdings, trades, shortPositions, cash, holdi
                   <div className={cn('flex size-7 items-center justify-center rounded-sm', active ? 'bg-gain/10' : 'bg-secondary')}>
                     <Icon className={cn('size-3.5', active ? 'text-gain' : 'text-muted-foreground')} aria-hidden="true" />
                   </div>
-                  <span className={cn('font-mono text-[9px] font-medium tracking-widest', active ? 'text-gain' : 'text-muted-foreground/50')}>
+                  <span className={cn('font-mono text-[11px] font-medium tracking-widest', active ? 'text-gain' : 'text-muted-foreground/50')}>
                     {active ? 'LIVE' : m.tag ?? 'SOON'}
                   </span>
                 </div>
                 <div>
-                  <h2 className={cn('text-sm font-semibold', active ? 'text-foreground' : 'text-muted-foreground')}>{m.title}</h2>
-                  <p className="mt-0.5 text-xs text-muted-foreground leading-relaxed">{m.description}</p>
+                  <h2 className={cn('text-base font-semibold', active ? 'text-foreground' : 'text-muted-foreground')}>{m.title}</h2>
+                  <p className="mt-0.5 text-sm text-muted-foreground leading-relaxed">{m.description}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => onModeChange(m.id)}
                   className={cn(
-                    'mt-auto flex h-7 items-center justify-center gap-1 rounded-sm text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    'mt-auto flex h-7 items-center justify-center gap-1 rounded-sm text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     active
                       ? 'bg-gain text-black hover:bg-gain/90'
                       : 'border border-border text-muted-foreground/60 cursor-default',

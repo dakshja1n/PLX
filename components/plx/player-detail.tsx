@@ -9,11 +9,19 @@ import { PlayerStats } from './player-stats'
 import { StatusBadge } from './status-badge'
 
 const CLUB_FPL_CODE: Record<string, number> = {
-  'Arsenal': 3, 'Aston Villa': 7, 'Bournemouth': 91, 'Brentford': 94,
-  'Brighton': 36, 'Chelsea': 8, 'Coventry City': 9, 'Crystal Palace': 31,
+  'Arsenal': 3, 'Aston Villa': 7, 'Brentford': 94,
+  'Brighton & Hove Albion': 36, 'Brighton': 36,
+  'Chelsea': 8, 'Coventry City': 9, 'Crystal Palace': 31,
   'Everton': 11, 'Fulham': 54, 'Hull City': 88, 'Ipswich Town': 40,
-  'Leeds': 2, 'Liverpool': 14, 'Man City': 43, 'Man Utd': 1,
-  'Newcastle': 4, "Nott'm Forest": 17, 'Spurs': 6, 'Sunderland': 56,
+  'Leeds United': 2, 'Leeds': 2,
+  'Liverpool': 14,
+  'Manchester City': 43, 'Man City': 43,
+  'Manchester United': 1, 'Man Utd': 1,
+  'Newcastle United': 4, 'Newcastle': 4,
+  "Nottingham Forest": 17, "Nott'm Forest": 17,
+  'AFC Bournemouth': 91, 'Bournemouth': 91,
+  'Tottenham Hotspur': 6, 'Spurs': 6,
+  'Sunderland': 56,
 }
 
 function clubBadgeUrl(club: string): string | null {
@@ -61,10 +69,10 @@ export function PlayerDetail({ player, timeframe, onTimeframeChange, priceHistor
               />
             )}
             <div className="min-w-0 pt-0.5">
-              <h2 id="player-name" className="text-base font-semibold text-foreground leading-tight">
+              <h2 id="player-name" className="text-lg font-semibold text-foreground leading-tight">
                 {player.name}
               </h2>
-              <p className="mt-0.5 text-xs text-muted-foreground">
+              <p className="mt-0.5 text-sm text-muted-foreground">
                 {player.club}
                 <span className="mx-1.5 text-border">·</span>
                 {player.position}
@@ -75,10 +83,10 @@ export function PlayerDetail({ player, timeframe, onTimeframeChange, priceHistor
           </div>
 
           <div className="text-right shrink-0">
-            <p className="font-mono text-2xl font-semibold text-foreground tabular-nums leading-none">
+            <p className="font-mono text-3xl font-semibold text-foreground tabular-nums leading-none">
               {formatUSD(player.price)}
             </p>
-            <p className={cn('mt-1.5 font-mono text-xs tabular-nums', pct >= 0 ? 'text-gain' : 'text-loss')}>
+            <p className={cn('mt-1.5 font-mono text-sm tabular-nums', pct >= 0 ? 'text-gain' : 'text-loss')}>
               {pnl >= 0 ? '+' : ''}{formatUSD(pnl)}
               <span className="ml-1 opacity-70">{formatPct(pct)}</span>
             </p>
@@ -89,19 +97,19 @@ export function PlayerDetail({ player, timeframe, onTimeframeChange, priceHistor
         </div>
 
         {/* Stats as a plain inline row — no boxes */}
-        <dl className="mt-3 flex items-center gap-5 font-mono text-xs">
+        <dl className="mt-3 flex items-center gap-5 font-mono text-sm">
           <div>
-            <dt className="text-[9px] tracking-widest text-muted-foreground">MKT VALUE</dt>
+            <dt className="text-[11px] tracking-widest text-muted-foreground">MKT VALUE</dt>
             <dd className="mt-0.5 font-medium text-foreground">${(player.marketValue / 1_000_000).toFixed(0)}M</dd>
           </div>
           <div className="h-3 w-px bg-border" aria-hidden="true" />
           <div>
-            <dt className="text-[9px] tracking-widest text-muted-foreground">CLUB</dt>
+            <dt className="text-[11px] tracking-widest text-muted-foreground">CLUB</dt>
             <dd className="mt-0.5 font-medium text-foreground">{player.club}</dd>
           </div>
           <div className="h-3 w-px bg-border" aria-hidden="true" />
           <div>
-            <dt className="text-[9px] tracking-widest text-muted-foreground">NAT.</dt>
+            <dt className="text-[11px] tracking-widest text-muted-foreground">NAT.</dt>
             <dd className="mt-0.5 font-medium text-foreground">{player.nationality}</dd>
           </div>
         </dl>
@@ -118,7 +126,7 @@ export function PlayerDetail({ player, timeframe, onTimeframeChange, priceHistor
               aria-selected={view === v}
               onClick={() => setView(v)}
               className={cn(
-                'relative flex h-9 items-center px-3 font-mono text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring capitalize',
+                'relative flex h-9 items-center px-3 font-mono text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring capitalize',
                 view === v
                   ? 'text-foreground after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[1.5px] after:bg-gain'
                   : 'text-muted-foreground hover:text-foreground',
@@ -139,7 +147,7 @@ export function PlayerDetail({ player, timeframe, onTimeframeChange, priceHistor
                 onClick={() => onTimeframeChange(tf)}
                 aria-pressed={tf === timeframe}
                 className={cn(
-                  'rounded-sm px-2 py-1 font-mono text-[10px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  'rounded-sm px-2 py-1 font-mono text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   tf === timeframe
                     ? 'text-foreground bg-secondary'
                     : 'text-muted-foreground hover:text-foreground',

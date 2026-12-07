@@ -66,17 +66,17 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
 
   if (loading) return (
     <div className="flex flex-1 items-center justify-center px-4 py-8">
-      <p className="font-mono text-sm text-muted-foreground">Loading match history...</p>
+      <p className="font-mono text-base text-muted-foreground">Loading match history...</p>
     </div>
   )
   if (error) return (
     <div className="flex flex-1 items-center justify-center px-4 py-8">
-      <p className="font-mono text-sm text-loss">{error}</p>
+      <p className="font-mono text-base text-loss">{error}</p>
     </div>
   )
   if (rows.length === 0) return (
     <div className="flex flex-1 items-center justify-center px-4 py-8">
-      <p className="font-mono text-sm text-muted-foreground text-center">
+      <p className="font-mono text-base text-muted-foreground text-center">
         No match history yet. Data accumulates from nightly price updates.
       </p>
     </div>
@@ -87,7 +87,7 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
       <div className="min-h-0 flex-1 overflow-auto">
         <table className="w-full text-left">
           <thead className="sticky top-0 bg-card">
-            <tr className="border-b border-border font-mono text-[10px] tracking-widest text-muted-foreground">
+            <tr className="border-b border-border font-mono text-xs tracking-widest text-muted-foreground">
 
               {/* Always: date, opponent, min */}
               <th scope="col" className={th}>DATE</th>
@@ -168,7 +168,7 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
               <th scope="col" className={cn(th,'text-right')}>
                 <button
                   onClick={() => setExpanded(e => !e)}
-                  className="font-mono text-[10px] tracking-widest border border-border/60 rounded px-1.5 py-0.5 text-muted-foreground hover:text-foreground hover:border-border transition-colors"
+                  className="font-mono text-xs tracking-widest border border-border/60 rounded px-1.5 py-0.5 text-muted-foreground hover:text-foreground hover:border-border transition-colors"
                   title={expanded ? 'Show fewer stats' : 'Show more stats'}
                 >
                   {expanded ? '−' : '+'}
@@ -178,7 +178,7 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
             </tr>
           </thead>
 
-          <tbody className="font-mono text-sm">
+          <tbody className="font-mono text-base">
             {rows.map(row => {
               const priceDelta  = row.price_after - row.price_before
               const positive    = priceDelta >= 0
@@ -191,13 +191,13 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
                 <tr key={row.id} className={cn('border-b border-border/60 last:border-0', benched && 'opacity-40 italic')}>
 
                   {/* DATE */}
-                  <td className={cn(td,'text-xs text-muted-foreground')}>{formatDate(row.recorded_at)}</td>
+                  <td className={cn(td,'text-sm text-muted-foreground')}>{formatDate(row.recorded_at)}</td>
 
                   {/* OPPONENT */}
                   <td className={td}>
                     <span className="text-foreground">{m?.opponent ?? '—'}</span>
-                    {m?.result && <span className={cn('ml-2 text-xs', resultColor)}>{m.result}</span>}
-                    {benched && <span className="ml-2 not-italic font-mono text-[9px] tracking-widest text-muted-foreground border border-border/60 px-1 rounded">BENCH</span>}
+                    {m?.result && <span className={cn('ml-2 text-sm', resultColor)}>{m.result}</span>}
+                    {benched && <span className="ml-2 not-italic font-mono text-[11px] tracking-widest text-muted-foreground border border-border/60 px-1 rounded">BENCH</span>}
                   </td>
 
                   {/* MIN */}
@@ -383,7 +383,7 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
                   <td />
 
                   {/* PRICE */}
-                  <td className={cn(td,'text-right text-xs', benched ? 'text-muted-foreground/40' : positive ? 'text-gain' : 'text-loss')}>
+                  <td className={cn(td,'text-right text-sm', benched ? 'text-muted-foreground/40' : positive ? 'text-gain' : 'text-loss')}>
                     {benched ? '—' : `${positive ? '+' : ''}${formatUSD(priceDelta)}`}
                   </td>
                 </tr>
@@ -393,7 +393,7 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
         </table>
       </div>
 
-      <p className="shrink-0 border-t border-border/40 px-3 py-1.5 font-mono text-[10px] text-muted-foreground/60">
+      <p className="shrink-0 border-t border-border/40 px-3 py-1.5 font-mono text-xs text-muted-foreground/60">
         YC yellow card · RC red card (minute unavailable from data source)
         {pos === 'GK' && ' · CS clean sheet · GC goals conceded · SV saves · PS pen saved (n/a if no pen) · xA expected assists'}
         {pos === 'DEF' && ' · CS clean sheet · GC goals conceded · CBI clearances/blocks/interceptions · TKL tackles · REC recoveries'}

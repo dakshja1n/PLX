@@ -108,6 +108,19 @@ function normaliseName(name: string): string {
   return name.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
 }
 
+// Players whose DB name can't be derived from their FPL legal name by word-subset matching.
+// Key = normalised DB name, value = normalised FPL full name.
+const NAME_ALIASES: Record<string, string> = {
+  'joao costinha': 'joao pedro loureiro da costa',
+}
+
+// Returns true if every word (>2 chars) of the shorter name appears in the longer FPL full name.
+// Handles FPL's habit of storing full legal names (e.g. "Bruno Borges Fernandes" vs DB "Bruno Fernandes").
+function nameWordsMatch(dbNorm: string, fplNorm: string): boolean {
+  const words = dbNorm.split(/\s+/).filter(w => w.length > 2)
+  return words.length > 0 && words.every(w => fplNorm.includes(w))
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise(r => setTimeout(r, ms))
 }
@@ -242,7 +255,7 @@ export async function runUpdate(options: {
   if (log) console.log(`${finishedFixtures.length} finished fixtures in GW${currentRound}`)
 
   // --- Load PLX players ---
-  const { data: players, error: playersError } = await supabase.from('players').select('id, name, price, status, market_value')
+  const { data: players, error: playersError } = await supabase.from('players').select('id, name, price, status, market_value, position')
   if (playersError) throw playersError
   if (log) console.log(`${players.length} PLX players loaded`)
 
@@ -282,11 +295,27 @@ export async function runUpdate(options: {
 
     // Find all FPL players who have a history entry for this fixture
     for (const fplEl of bootstrap.elements) {
-      // Primary match: full name. Fallback: first word only (handles mononyms like Estêvão)
       const fplFullName  = normaliseName(`${fplEl.first_name} ${fplEl.second_name}`)
       const fplFirstWord = fplEl.first_name ? normaliseName(fplEl.first_name).split(' ')[0] : ''
-      const dbPlayer = playerByName.get(fplFullName)
+
+      // 1. Exact full-name match
+      // 2. Mononym fallback (Estêvão etc) — first word of FPL first_name
+      // 3. Alias map — for players whose DB name can't be derived from FPL name by word-subset
+      // 4. Word-subset: every significant word in the DB name appears in the FPL full name
+      let dbPlayer = playerByName.get(fplFullName)
         ?? (fplFirstWord ? playerByName.get(fplFirstWord) : undefined)
+      if (!dbPlayer) {
+        const aliasKey = Object.keys(NAME_ALIASES).find(k => NAME_ALIASES[k] === fplFullName)
+        if (aliasKey) dbPlayer = playerByName.get(aliasKey)
+      }
+      if (!dbPlayer) {
+        for (const [dbNorm, candidate] of playerByName) {
+          if (nameWordsMatch(dbNorm, fplFullName)) {
+            dbPlayer = candidate
+            break
+          }
+        }
+      }
       if (!dbPlayer) continue
 
       // Only process players from the two teams in this fixture

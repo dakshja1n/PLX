@@ -39,7 +39,7 @@ export function PortfolioPanel({ players, holdings, trades, shortPositions = [],
     <section className="flex min-h-0 flex-1 flex-col rounded-lg border border-border bg-card" aria-label={title ?? 'Portfolio and audit trail'}>
       <div className="flex shrink-0 items-center gap-1 border-b border-border px-2" role="tablist">
         {title && (
-          <h2 className="mr-3 ml-2 font-mono text-xs font-semibold tracking-widest text-foreground">{title}</h2>
+          <h2 className="mr-3 ml-2 font-mono text-sm font-semibold tracking-widest text-foreground">{title}</h2>
         )}
         {tabs.map(({ id, label, icon: Icon, count }) => (
           <button
@@ -51,13 +51,13 @@ export function PortfolioPanel({ players, holdings, trades, shortPositions = [],
             aria-controls={`panel-${id}`}
             onClick={() => setTab(id)}
             className={cn(
-              '-mb-px flex items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              '-mb-px flex items-center gap-2 border-b-2 px-3 py-2.5 text-base font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               tab === id ? 'border-gain text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
             )}
           >
             <Icon className="size-4" aria-hidden="true" />
             {label}
-            <span className="rounded-sm bg-secondary px-1.5 font-mono text-[10px] text-muted-foreground">{count}</span>
+            <span className="rounded-sm bg-secondary px-1.5 font-mono text-xs text-muted-foreground">{count}</span>
           </button>
         ))}
       </div>
@@ -67,7 +67,7 @@ export function PortfolioPanel({ players, holdings, trades, shortPositions = [],
         {tab === 'holdings' && (
           <table id="panel-holdings" role="tabpanel" aria-labelledby="tab-holdings" className="w-full text-left">
             <thead>
-              <tr className="border-b border-border font-mono text-[10px] tracking-wider text-muted-foreground">
+              <tr className="border-b border-border font-mono text-xs tracking-wider text-muted-foreground">
                 <th scope="col" className={th}>PLAYER</th>
                 <th scope="col" className={cn(th, 'text-right')}>SHARES</th>
                 <th scope="col" className={cn(th, 'text-right')}>AVG COST</th>
@@ -78,7 +78,7 @@ export function PortfolioPanel({ players, holdings, trades, shortPositions = [],
                 <th scope="col" className={cn(th, 'text-right')}>ACTION</th>
               </tr>
             </thead>
-            <tbody className="font-mono text-sm">
+            <tbody className="font-mono text-base">
               {holdings.map((h) => {
                 const p = byId.get(h.playerId)
                 if (!p) return null
@@ -101,7 +101,7 @@ export function PortfolioPanel({ players, holdings, trades, shortPositions = [],
                       {h.liquidationPrice > 0 ? (
                         <>
                           <span className="text-loss">{formatUSD(h.liquidationPrice)}</span>
-                          {nearLiq && <span className="ml-1.5 rounded-sm bg-amber-500/20 px-1 py-0.5 font-mono text-[9px] font-bold text-amber-400">NEAR LIQ</span>}
+                          {nearLiq && <span className="ml-1.5 rounded-sm bg-amber-500/20 px-1 py-0.5 font-mono text-[11px] font-bold text-amber-400">NEAR LIQ</span>}
                         </>
                       ) : '—'}
                     </td>
@@ -112,7 +112,7 @@ export function PortfolioPanel({ players, holdings, trades, shortPositions = [],
                       <button
                         type="button"
                         onClick={() => onQuickSell(h.playerId)}
-                        className="rounded-sm border border-loss/40 bg-loss/10 px-3 py-1 font-sans text-xs font-semibold text-loss transition-colors hover:bg-loss/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="rounded-sm border border-loss/40 bg-loss/10 px-3 py-1 font-sans text-sm font-semibold text-loss transition-colors hover:bg-loss/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         Sell
                       </button>
@@ -122,7 +122,7 @@ export function PortfolioPanel({ players, holdings, trades, shortPositions = [],
               })}
               {holdings.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center font-sans text-sm text-muted-foreground">
+                  <td colSpan={8} className="px-4 py-8 text-center font-sans text-base text-muted-foreground">
                     No open positions. Buy shares from the order ticket to get started.
                   </td>
                 </tr>
@@ -134,7 +134,7 @@ export function PortfolioPanel({ players, holdings, trades, shortPositions = [],
         {tab === 'shorts' && (
           <table id="panel-shorts" role="tabpanel" aria-labelledby="tab-shorts" className="w-full text-left">
             <thead>
-              <tr className="border-b border-border font-mono text-[10px] tracking-wider text-muted-foreground">
+              <tr className="border-b border-border font-mono text-xs tracking-wider text-muted-foreground">
                 <th scope="col" className={th}>PLAYER</th>
                 <th scope="col" className={cn(th, 'text-right')}>SHARES</th>
                 <th scope="col" className={cn(th, 'text-right')}>OPEN PRICE</th>
@@ -144,7 +144,7 @@ export function PortfolioPanel({ players, holdings, trades, shortPositions = [],
                 <th scope="col" className={cn(th, 'text-right')}>ACTION</th>
               </tr>
             </thead>
-            <tbody className="font-mono text-sm">
+            <tbody className="font-mono text-base">
               {shortPositions.map((s) => {
                 const p = byId.get(s.playerId)
                 if (!p) return null
@@ -159,7 +159,7 @@ export function PortfolioPanel({ players, holdings, trades, shortPositions = [],
                     <td className={cn(td, 'text-right tabular-nums')}>{formatNumber(p.price)}</td>
                     <td className={cn(td, 'text-right tabular-nums')}>
                       <span className="text-loss">{formatUSD(s.liquidationPrice)}</span>
-                      {nearLiq && <span className="ml-1.5 rounded-sm bg-amber-500/20 px-1 py-0.5 font-mono text-[9px] font-bold text-amber-400">NEAR LIQ</span>}
+                      {nearLiq && <span className="ml-1.5 rounded-sm bg-amber-500/20 px-1 py-0.5 font-mono text-[11px] font-bold text-amber-400">NEAR LIQ</span>}
                     </td>
                     <td className={cn(td, 'text-right tabular-nums', pnl >= 0 ? 'text-gain' : 'text-loss')}>
                       {pnl >= 0 ? '+' : '-'}{formatUSD(Math.abs(pnl))} / {formatPct(pnlPct)}
@@ -168,7 +168,7 @@ export function PortfolioPanel({ players, holdings, trades, shortPositions = [],
                       <button
                         type="button"
                         onClick={() => onQuickCover?.(s.playerId)}
-                        className="rounded-sm border border-sky-500/40 bg-sky-500/10 px-3 py-1 font-sans text-xs font-semibold text-sky-400 transition-colors hover:bg-sky-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="rounded-sm border border-sky-500/40 bg-sky-500/10 px-3 py-1 font-sans text-sm font-semibold text-sky-400 transition-colors hover:bg-sky-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         Cover
                       </button>
@@ -178,7 +178,7 @@ export function PortfolioPanel({ players, holdings, trades, shortPositions = [],
               })}
               {shortPositions.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center font-sans text-sm text-muted-foreground">
+                  <td colSpan={7} className="px-4 py-8 text-center font-sans text-base text-muted-foreground">
                     No open short positions.
                   </td>
                 </tr>
@@ -190,7 +190,7 @@ export function PortfolioPanel({ players, holdings, trades, shortPositions = [],
         {tab === 'audit' && (
           <table id="panel-audit" role="tabpanel" aria-labelledby="tab-audit" className="w-full text-left">
             <thead>
-              <tr className="border-b border-border font-mono text-[10px] tracking-wider text-muted-foreground">
+              <tr className="border-b border-border font-mono text-xs tracking-wider text-muted-foreground">
                 <th scope="col" className={th}>TIMESTAMP</th>
                 <th scope="col" className={th}>TYPE</th>
                 <th scope="col" className={th}>PLAYER</th>
@@ -201,12 +201,12 @@ export function PortfolioPanel({ players, holdings, trades, shortPositions = [],
                 <th scope="col" className={cn(th, 'text-right')}>STATUS</th>
               </tr>
             </thead>
-            <tbody className="font-mono text-sm">
+            <tbody className="font-mono text-base">
               {trades.map((t) => (
                 <tr key={t.id} className="border-b border-border/60 last:border-0">
-                  <td className={cn(td, 'text-xs text-muted-foreground tabular-nums')}>{t.timestamp}</td>
+                  <td className={cn(td, 'text-sm text-muted-foreground tabular-nums')}>{t.timestamp}</td>
                   <td className={td}>
-                    <span className={cn('rounded-sm px-1.5 py-0.5 text-[10px] font-bold', SIDE_COLOR[t.side] ?? 'bg-secondary text-foreground')}>
+                    <span className={cn('rounded-sm px-1.5 py-0.5 text-xs font-bold', SIDE_COLOR[t.side] ?? 'bg-secondary text-foreground')}>
                       {t.side}
                     </span>
                   </td>
@@ -218,13 +218,13 @@ export function PortfolioPanel({ players, holdings, trades, shortPositions = [],
                   </td>
                   <td className={cn(td, 'text-right tabular-nums text-muted-foreground')}>{formatUSD(t.fee)}</td>
                   <td className={cn(td, 'text-right')}>
-                    <span className="text-[10px] font-semibold tracking-wider text-gain">{t.status}</span>
+                    <span className="text-xs font-semibold tracking-wider text-gain">{t.status}</span>
                   </td>
                 </tr>
               ))}
               {trades.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center font-sans text-sm text-muted-foreground">
+                  <td colSpan={8} className="px-4 py-8 text-center font-sans text-base text-muted-foreground">
                     No trades yet.
                   </td>
                 </tr>

@@ -85,10 +85,10 @@ export function OrderTicket({
 
       {/* Title row */}
       <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
-        <h2 id="order-ticket-title" className="font-mono text-[9px] font-semibold tracking-widest text-muted-foreground">
+        <h2 id="order-ticket-title" className="font-mono text-[11px] font-semibold tracking-widest text-muted-foreground">
           ORDER TICKET
         </h2>
-        <span className="font-mono text-[9px] text-muted-foreground">{player.tickerName}</span>
+        <span className="font-mono text-[11px] text-muted-foreground">{player.tickerName}</span>
       </div>
 
       {/* Side tabs — underline style, not pill grid */}
@@ -101,7 +101,7 @@ export function OrderTicket({
             aria-selected={side === id}
             onClick={() => onSideChange(id)}
             className={cn(
-              'flex-1 py-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring',
+              'flex-1 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring',
               side === id ? tabActive : 'text-muted-foreground hover:text-foreground border-b-2 border-transparent',
             )}
           >
@@ -115,7 +115,7 @@ export function OrderTicket({
         {/* Leverage — only BUY, segmented control style */}
         {isBuy && (
           <div>
-            <p className="mb-1.5 font-mono text-[9px] tracking-widest text-muted-foreground">LEVERAGE</p>
+            <p className="mb-1.5 font-mono text-[11px] tracking-widest text-muted-foreground">LEVERAGE</p>
             <div className="flex rounded-sm border border-border overflow-hidden">
               {LEVERAGE_OPTIONS.map((lev) => (
                 <button
@@ -123,7 +123,7 @@ export function OrderTicket({
                   type="button"
                   onClick={() => onLeverageChange(lev)}
                   className={cn(
-                    'flex-1 py-1.5 font-mono text-xs font-semibold border-r border-border last:border-r-0 transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring',
+                    'flex-1 py-1.5 font-mono text-sm font-semibold border-r border-border last:border-r-0 transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring',
                     leverage === lev
                       ? 'bg-secondary text-foreground'
                       : 'text-muted-foreground hover:text-foreground bg-transparent',
@@ -138,11 +138,11 @@ export function OrderTicket({
 
         {/* Available balance */}
         <div className="flex items-center justify-between">
-          <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <span className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
             <Wallet className="size-3" aria-hidden="true" />
             {isSell ? 'Shares owned' : isCover ? 'Shorted' : 'Available'}
           </span>
-          <span className="font-mono text-xs font-medium text-foreground tabular-nums">
+          <span className="font-mono text-sm font-medium text-foreground tabular-nums">
             {isSell ? `${ownedShares} shares` : isCover ? `${coverable} shares` : formatUSD(cash)}
           </span>
         </div>
@@ -150,10 +150,10 @@ export function OrderTicket({
         {/* Shares input */}
         <div>
           <div className="flex items-center justify-between mb-1.5">
-            <label htmlFor="share-qty" className="font-mono text-[9px] tracking-widest text-muted-foreground">
+            <label htmlFor="share-qty" className="font-mono text-[11px] tracking-widest text-muted-foreground">
               SHARES
             </label>
-            <span id="share-capacity" className="font-mono text-[9px] text-muted-foreground">max {capacity}</span>
+            <span id="share-capacity" className="font-mono text-[11px] text-muted-foreground">max {capacity}</span>
           </div>
           <input
             id="share-qty"
@@ -164,7 +164,7 @@ export function OrderTicket({
             value={sharesInput}
             onChange={(e) => onSharesChange(e.target.value.replace(/[^0-9]/g, ''))}
             placeholder="0"
-            className="h-9 w-full rounded-sm border border-input bg-background px-3 font-mono text-sm text-foreground tabular-nums placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            className="h-9 w-full rounded-sm border border-input bg-background px-3 font-mono text-base text-foreground tabular-nums placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             aria-describedby="share-capacity"
           />
           {/* Quick-fill — text buttons, no border boxes */}
@@ -174,7 +174,7 @@ export function OrderTicket({
                 key={label}
                 type="button"
                 onClick={() => onSharesChange(String(Math.floor(capacity * ratio)))}
-                className="font-mono text-[10px] text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="font-mono text-xs text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {label}
               </button>
@@ -183,7 +183,7 @@ export function OrderTicket({
         </div>
 
         {/* Summary — clean key/value, no box */}
-        <dl className="flex flex-col gap-1 font-mono text-xs border-t border-border pt-3">
+        <dl className="flex flex-col gap-1 font-mono text-sm border-t border-border pt-3">
           <div className="flex justify-between">
             <dt className="text-muted-foreground">Price</dt>
             <dd className="tabular-nums text-foreground">{formatUSD(player.price)}</dd>
@@ -219,10 +219,10 @@ export function OrderTicket({
             <dd className="tabular-nums text-muted-foreground">{formatUSD(fee)}</dd>
           </div>
           <div className="flex items-baseline justify-between border-t border-border mt-1 pt-2">
-            <dt className="text-foreground font-medium text-[11px]">
+            <dt className="text-foreground font-medium text-[13px]">
               {isBuy && 'You pay'}{isSell && 'You receive'}{isShort && 'Collateral'}{isCover && 'You pay'}
             </dt>
-            <dd className="text-base font-semibold tabular-nums text-foreground">
+            <dd className="text-lg font-semibold tabular-nums text-foreground">
               {isBuy   && formatUSD(equity + fee)}
               {isSell  && formatUSD(notional - fee)}
               {isShort && formatUSD(shortCollateral)}
@@ -232,14 +232,14 @@ export function OrderTicket({
         </dl>
 
         {locked && (
-          <div role="alert" className="flex gap-2 rounded-sm border border-lock/20 bg-lock/5 px-3 py-2 text-xs text-lock">
+          <div role="alert" className="flex gap-2 rounded-sm border border-lock/20 bg-lock/5 px-3 py-2 text-sm text-lock">
             <TriangleAlert className="mt-px size-3 shrink-0" aria-hidden="true" />
             Player is {player.status} — trading paused.
           </div>
         )}
 
         {!locked && error && (
-          <p role="alert" className="text-xs text-loss">{error}</p>
+          <p role="alert" className="text-sm text-loss">{error}</p>
         )}
 
         {/* Execute — full width, solid, only colour that matters */}
@@ -248,7 +248,7 @@ export function OrderTicket({
           onClick={onExecute}
           disabled={!canExecute}
           className={cn(
-            'h-9 w-full rounded-sm text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-30',
+            'h-9 w-full rounded-sm text-base font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-30',
             activeTab.execBtn,
           )}
         >
@@ -261,7 +261,7 @@ export function OrderTicket({
         <div aria-live="polite" className="min-h-4">
           {notice && (
             <p className={cn(
-              'font-mono text-[10px]',
+              'font-mono text-xs',
               notice.startsWith('Error') ? 'text-loss' : 'text-gain',
             )}>
               {notice}

@@ -37,6 +37,13 @@ const WEIGHT        = 1.2
 function normaliseName(name) {
   return name.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
 }
+function nameWordsMatch(dbNorm, fplNorm) {
+  const words = dbNorm.split(/\s+/).filter(w => w.length > 2)
+  return words.length > 0 && words.every(w => fplNorm.includes(w))
+}
+const NAME_ALIASES = {
+  'joao costinha': 'joao pedro loureiro da costa',
+}
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)) }
 
 function fplPos(elementType) {
@@ -167,8 +174,17 @@ for (const fixture of finished) {
 
     const fplFullName  = normaliseName(`${fplEl.first_name} ${fplEl.second_name}`)
     const fplFirstWord = fplEl.first_name ? normaliseName(fplEl.first_name).split(' ')[0] : ''
-    const dbPlayer = playerByName.get(fplFullName)
+    let dbPlayer = playerByName.get(fplFullName)
       ?? (fplFirstWord ? playerByName.get(fplFirstWord) : undefined)
+    if (!dbPlayer) {
+      const aliasKey = Object.keys(NAME_ALIASES).find(k => NAME_ALIASES[k] === fplFullName)
+      if (aliasKey) dbPlayer = playerByName.get(aliasKey)
+    }
+    if (!dbPlayer) {
+      for (const [dbNorm, candidate] of playerByName) {
+        if (nameWordsMatch(dbNorm, fplFullName)) { dbPlayer = candidate; break }
+      }
+    }
     if (!dbPlayer) continue
 
     // Fetch history if not cached

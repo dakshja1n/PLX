@@ -45,7 +45,7 @@ export function MoversPanel({ players, onSelect }: MoversPanelProps) {
             aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
             className={cn(
-              'relative flex h-9 flex-1 items-center justify-center font-mono text-[10px] font-medium tracking-wide transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              'relative flex h-9 flex-1 items-center justify-center font-mono text-xs font-medium tracking-wide transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               tab === t.id
                 ? 'text-foreground after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[1.5px] after:bg-gain'
                 : 'text-muted-foreground hover:text-foreground',
@@ -57,7 +57,7 @@ export function MoversPanel({ players, onSelect }: MoversPanelProps) {
       </div>
 
       {/* Column headers */}
-      <div className="shrink-0 grid grid-cols-[1fr_auto] border-b border-border px-3 py-1.5 font-mono text-[9px] tracking-widest text-muted-foreground">
+      <div className="shrink-0 grid grid-cols-[1fr_auto] border-b border-border px-3 py-1.5 font-mono text-[11px] tracking-widest text-muted-foreground">
         <span>PLAYER</span>
         <span className="text-right">{isDemand ? 'VOL 7D' : '24H'}</span>
       </div>
@@ -76,22 +76,22 @@ export function MoversPanel({ players, onSelect }: MoversPanelProps) {
                 onClick={() => onSelect(p.id)}
                 className="grid w-full grid-cols-[auto_1fr_auto] items-center gap-2 border-b border-border/50 px-3 py-2 text-left transition-colors hover:bg-secondary/50 focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring last:border-0"
               >
-                <span className="font-mono text-[10px] text-muted-foreground/50 w-4 tabular-nums">{i + 1}</span>
+                <span className="font-mono text-xs text-muted-foreground/50 w-4 tabular-nums">{i + 1}</span>
                 <div className="min-w-0">
-                  <p className="font-mono text-xs font-medium text-foreground truncate">{p.tickerName}</p>
-                  <p className="text-[10px] text-muted-foreground truncate">{p.name}</p>
+                  <p className="font-mono text-sm font-medium text-foreground truncate">{p.tickerName}</p>
+                  <p className="text-xs text-muted-foreground truncate">{p.name}</p>
                 </div>
                 <div className="text-right">
                   {isDemand ? (
-                    <span className={cn('font-mono text-xs font-semibold tabular-nums', positive ? 'text-gain' : 'text-loss')}>
+                    <span className={cn('font-mono text-sm font-semibold tabular-nums', positive ? 'text-gain' : 'text-loss')}>
                       {vol > 0 ? '+' : ''}{vol.toLocaleString()}
                     </span>
                   ) : (
                     <>
-                      <p className={cn('font-mono text-xs font-semibold tabular-nums', positive ? 'text-gain' : 'text-loss')}>
+                      <p className={cn('font-mono text-sm font-semibold tabular-nums', positive ? 'text-gain' : 'text-loss')}>
                         {formatPct(pct)}
                       </p>
-                      <p className="font-mono text-[10px] text-muted-foreground tabular-nums">{formatUSD(p.price)}</p>
+                      <p className="font-mono text-xs text-muted-foreground tabular-nums">{formatUSD(p.price)}</p>
                     </>
                   )}
                 </div>

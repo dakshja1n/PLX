@@ -64,15 +64,15 @@ export function LeaderboardView({ userId, displayName, onDisplayNameChange }: Pr
     <div className="flex h-full min-h-0 flex-col gap-4 overflow-hidden p-4">
       <section className="flex shrink-0 items-center justify-between rounded-lg border border-border bg-card px-5 py-4">
         <div>
-          <p className="font-mono text-[10px] tracking-widest text-gain">LIVE RANKINGS</p>
-          <h1 className="mt-1 text-xl font-semibold tracking-tight text-foreground">Leaderboard</h1>
-          <p className="mt-0.5 text-xs text-muted-foreground">Ranked by net worth: cash plus current market value of all holdings.</p>
+          <p className="font-mono text-xs tracking-widest text-gain">LIVE RANKINGS</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground">Leaderboard</h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">Ranked by net worth: cash plus current market value of all holdings.</p>
         </div>
         {myRank && (
           <div className="text-right">
-            <p className="font-mono text-[10px] tracking-widest text-muted-foreground">YOUR RANK</p>
-            <p className="font-mono text-3xl font-semibold text-gain tabular-nums">#{myRank}</p>
-            <p className="font-mono text-xs text-muted-foreground">of {rows.length} traders</p>
+            <p className="font-mono text-xs tracking-widest text-muted-foreground">YOUR RANK</p>
+            <p className="font-mono text-4xl font-semibold text-gain tabular-nums">#{myRank}</p>
+            <p className="font-mono text-sm text-muted-foreground">of {rows.length} traders</p>
           </div>
         )}
       </section>
@@ -80,8 +80,8 @@ export function LeaderboardView({ userId, displayName, onDisplayNameChange }: Pr
       {!hasProfileName && userId && (
         <section className="flex shrink-0 items-center gap-3 rounded-lg border border-gain/30 bg-gain/5 px-5 py-3">
           <div className="flex-1">
-            <p className="text-sm font-medium text-foreground">Set your trader name</p>
-            <p className="text-xs text-muted-foreground">Show up on the leaderboard with a name instead of an ID.</p>
+            <p className="text-base font-medium text-foreground">Set your trader name</p>
+            <p className="text-sm text-muted-foreground">Show up on the leaderboard with a name instead of an ID.</p>
           </div>
           <div className="flex items-center gap-2">
             <input
@@ -91,40 +91,40 @@ export function LeaderboardView({ userId, displayName, onDisplayNameChange }: Pr
               onKeyDown={(e) => e.key === 'Enter' && saveUsername()}
               placeholder="e.g. PLFanatic"
               maxLength={20}
-              className="h-8 w-40 rounded-md border border-input bg-background px-3 font-mono text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-8 w-40 rounded-md border border-input bg-background px-3 font-mono text-base text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
             <button
               type="button"
               onClick={saveUsername}
               disabled={saving || !nameInput.trim()}
-              className="h-8 rounded-md bg-gain px-3 font-mono text-xs font-semibold text-primary-foreground transition-colors hover:bg-gain/90 disabled:opacity-50"
+              className="h-8 rounded-md bg-gain px-3 font-mono text-sm font-semibold text-primary-foreground transition-colors hover:bg-gain/90 disabled:opacity-50"
             >
               {saving ? 'Saving…' : 'Save'}
             </button>
           </div>
-          {nameError && <p className="w-full font-mono text-xs text-loss">{nameError}</p>}
+          {nameError && <p className="w-full font-mono text-sm text-loss">{nameError}</p>}
         </section>
       )}
 
       <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card">
         <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
-          <h2 className="font-mono text-xs font-semibold tracking-widest text-foreground">TOP TRADERS</h2>
-          <span className="font-mono text-[10px] text-muted-foreground">{rows.length} LISTED</span>
+          <h2 className="font-mono text-sm font-semibold tracking-widest text-foreground">TOP TRADERS</h2>
+          <span className="font-mono text-xs text-muted-foreground">{rows.length} LISTED</span>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
-          {loading && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Loading leaderboard...</p>}
-          {error && <p className="px-4 py-8 text-center text-sm text-loss">{error}</p>}
+          {loading && <p className="px-4 py-8 text-center text-base text-muted-foreground">Loading leaderboard...</p>}
+          {error && <p className="px-4 py-8 text-center text-base text-loss">{error}</p>}
           {!loading && !error && (
             <table className="w-full text-left">
               <thead className="sticky top-0 bg-card">
-                <tr className="border-b border-border font-mono text-[10px] tracking-wider text-muted-foreground">
+                <tr className="border-b border-border font-mono text-xs tracking-wider text-muted-foreground">
                   <th scope="col" className="w-12 px-4 py-2 font-medium">RANK</th>
                   <th scope="col" className="px-4 py-2 font-medium">TRADER</th>
                   <th scope="col" className="px-4 py-2 text-right font-medium">NET WORTH</th>
                   <th scope="col" className="px-4 py-2 text-right font-medium">VS START</th>
                 </tr>
               </thead>
-              <tbody className="font-mono text-sm">
+              <tbody className="font-mono text-base">
                 {rows.map((r) => {
                   const isMe = r.user_id === userId
                   const returnPct = ((r.net_worth - STARTING_CASH) / STARTING_CASH) * 100
@@ -138,7 +138,7 @@ export function LeaderboardView({ userId, displayName, onDisplayNameChange }: Pr
                       </td>
                       <td className="px-4 py-2.5">
                         <span className={cn('font-medium', isMe ? 'text-gain' : 'text-foreground')}>{label}</span>
-                        {isMe && <span className="ml-2 rounded-sm bg-gain/15 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-gain">YOU</span>}
+                        {isMe && <span className="ml-2 rounded-sm bg-gain/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-gain">YOU</span>}
                       </td>
                       <td className="px-4 py-2.5 text-right tabular-nums text-foreground">{formatUSD(r.net_worth)}</td>
                       <td className={cn('px-4 py-2.5 text-right tabular-nums', returnPct >= 0 ? 'text-gain' : 'text-loss')}>
@@ -148,7 +148,7 @@ export function LeaderboardView({ userId, displayName, onDisplayNameChange }: Pr
                   )
                 })}
                 {rows.length === 0 && (
-                  <tr><td colSpan={4} className="px-4 py-8 text-center text-sm text-muted-foreground">No traders yet. Be the first.</td></tr>
+                  <tr><td colSpan={4} className="px-4 py-8 text-center text-base text-muted-foreground">No traders yet. Be the first.</td></tr>
                 )}
               </tbody>
             </table>
