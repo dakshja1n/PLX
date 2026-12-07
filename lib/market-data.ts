@@ -119,11 +119,16 @@ export type PerformanceMatchData = {
   clean_sheet: boolean
   yellow_card: boolean
   red_card: boolean
-  shots_on_target: number
+  own_goals: number
+  penalties_missed: number
+  penalties_saved: number
   tackles: number
   saves: number
   goals_conceded: number
   cbits: number
+  recoveries: number
+  xG: number
+  xA: number
 }
 
 export type PerformanceHistoryRow = {

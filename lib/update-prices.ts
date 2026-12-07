@@ -31,50 +31,65 @@ function computePerformanceDelta(
   minutes: number,
   teamScore: number,
   oppScore: number,
+  ownGoals: number,
+  penaltiesMissed: number,
+  penaltiesSaved: number,
+  recoveries: number,
+  xG: number,
+  xA: number,
 ): { delta: number; rawPoints: number } {
   if (minutes === 0) return { delta: 0, rawPoints: 0 }
 
   const won  = teamScore > oppScore
   const drew = teamScore === oppScore
 
-  const goalPts:  Record<PosBucket, number> = { GK: 8, DEF: 6, MID: 4, FWD: 5 }
+  const goalPts:   Record<PosBucket, number> = { GK: 8, DEF: 6, MID: 5, FWD: 4 }
   const assistPts: Record<PosBucket, number> = { GK: 3, DEF: 3, MID: 3, FWD: 3 }
-  const csPts:    Record<PosBucket, number> = { GK: 4, DEF: 3, MID: 1, FWD: 0 }
-  const winPts:   Record<PosBucket, number> = { GK: 2, DEF: 2, MID: 1, FWD: 1 }
-  const lossPts:  Record<PosBucket, number> = { GK: -2, DEF: -2, MID: -1, FWD: -1 }
+  const csPts:     Record<PosBucket, number> = { GK: 4, DEF: 4, MID: 1, FWD: 0 }
+  const winPts:    Record<PosBucket, number> = { GK: 1, DEF: 1, MID: 1, FWD: 1 }
+  const lossPts:   Record<PosBucket, number> = { GK: -1, DEF: -1, MID: -1, FWD: -1 }
 
   let points = 0
-  points += goals   * goalPts[pos]
-  points += assists * assistPts[pos]
+  points += goals        * goalPts[pos]
+  points += assists      * assistPts[pos]
+  points -= ownGoals     * 6
+  points -= penaltiesMissed * 2
+  if (pos === 'GK') points += penaltiesSaved * 5
   if (cleanSheet)        points += csPts[pos]
   if (won)               points += winPts[pos]
   if (!won && !drew)     points += lossPts[pos]
-  points -= yellowCards * 1.5
-  points -= redCards    * 5
+  points -= yellowCards  * 1.5
+  points -= redCards     * 5
   if (minutes >= 88)     points += 0.5
   else if (minutes < 60) points -= 0.5
 
-  // Position-aware defensive multiplier
+  // Defensive multiplier score
   let defScore = goals * 3 + assists * 1.5
   if (pos === 'GK') {
     if (cleanSheet) defScore += 4
     defScore -= goalsConceded * 0.5
     defScore += saves * 0.3
   } else if (pos === 'DEF') {
-    if (cleanSheet) defScore += 3
+    if (cleanSheet) defScore += 4
     defScore -= goalsConceded * 0.3
-    defScore += cbi * 0.2 + tackles * 0.2
+    defScore += cbi * 0.2 + tackles * 0.2 + recoveries * 0.05
   } else if (pos === 'MID') {
     if (cleanSheet) defScore += 1
-    defScore += cbi * 0.1 + tackles * 0.1
+    defScore -= goalsConceded / 3
+    defScore += cbi * 0.1 + tackles * 0.1 + recoveries * 0.05
+    defScore += (goals - xG) * 1.5
+    defScore += xA * 1.0
+  } else if (pos === 'FWD') {
+    defScore += (goals - xG) * 1.5
+    defScore += xA * 1.0
   }
   defScore -= yellowCards + redCards * 3
 
-  const multiplier = defScore >= 4 ? 1.3 : defScore >= 2 ? 1.1 : defScore >= 0.5 ? 1.0 : 0.9
+  const multiplier = defScore >= 6 ? 1.3 : defScore >= 3 ? 1.1 : defScore >= 1 ? 1.0 : 0.9
   points *= multiplier
 
   const rawPoints = Math.round(points * 100) / 100
-  const delta     = Math.max(-0.05, Math.min(0.05, (points / 10) * COMPETITION_WEIGHT))
+  const delta     = Math.max(-0.10, Math.min(0.10, (points / 10) * COMPETITION_WEIGHT))
   return { delta, rawPoints }
 }
 
@@ -119,6 +134,12 @@ type FplHistoryEntry = {
   clearances_blocks_interceptions: number
   tackles: number
   starts: number
+  own_goals: number
+  penalties_missed: number
+  penalties_saved: number
+  recoveries: number
+  expected_goals: string
+  expected_assists: string
   total_points: number
   team_h_score: number
   team_a_score: number
@@ -285,6 +306,12 @@ export async function runUpdate(options: {
         entry.minutes,
         teamScore,
         oppScore,
+        entry.own_goals,
+        entry.penalties_missed,
+        entry.penalties_saved,
+        entry.recoveries,
+        parseFloat(entry.expected_goals),
+        parseFloat(entry.expected_assists),
       )
 
       const priceBefore = livePrice.get(dbPlayer.id) ?? Number(dbPlayer.price)
@@ -319,17 +346,22 @@ export async function runUpdate(options: {
             fixture_id:      fixture.id,
             opponent,
             result:          `${teamScore}-${oppScore} ${won ? 'W' : drew ? 'D' : 'L'}`,
-            goals:           entry.goals_scored,
-            assists:         entry.assists,
-            minutes:         entry.minutes,
-            clean_sheet:     entry.clean_sheets === 1,
-            yellow_card:     entry.yellow_cards > 0,
-            red_card:        entry.red_cards > 0,
-            shots_on_target: 0,
-            tackles:         entry.tackles,
-            saves:           entry.saves,
-            goals_conceded:  entry.goals_conceded,
-            cbits:           entry.clearances_blocks_interceptions,
+            goals:              entry.goals_scored,
+            assists:            entry.assists,
+            own_goals:          entry.own_goals,
+            penalties_missed:   entry.penalties_missed,
+            penalties_saved:    entry.penalties_saved,
+            minutes:            entry.minutes,
+            clean_sheet:        entry.clean_sheets === 1,
+            yellow_card:        entry.yellow_cards > 0,
+            red_card:           entry.red_cards > 0,
+            tackles:            entry.tackles,
+            saves:              entry.saves,
+            goals_conceded:     entry.goals_conceded,
+            cbits:              entry.clearances_blocks_interceptions,
+            recoveries:         entry.recoveries,
+            xG:                 parseFloat(entry.expected_goals),
+            xA:                 parseFloat(entry.expected_assists),
           },
         })
       } catch (err) {
