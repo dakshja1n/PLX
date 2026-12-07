@@ -61,6 +61,12 @@ export async function fetchLeaderboard() {
   return (data ?? []) as { rank: number; user_id: string; display_name: string | null; net_worth: number }[]
 }
 
+export async function fetchWeeklyLeaderboard() {
+  const { data, error } = await supabase.rpc('get_weekly_leaderboard')
+  if (error) throw error
+  return (data ?? []) as { rank: number; user_id: string; display_name: string | null; best_day_pct: number; best_day_abs: number; recorded_on: string }[]
+}
+
 export async function fetchProfile(userId: string) {
   const { data, error } = await supabase
     .from('profiles')

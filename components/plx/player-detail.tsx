@@ -31,6 +31,29 @@ function clubBadgeUrl(club: string): string | null {
   return `https://resources.premierleague.com/premierleague/badges/t${code}.png`
 }
 
+type NextFixture = { opponent: string; isHome: boolean; difficulty: number } | null
+
+type FplTeam = { id: number; name: string; short_name: string }
+type FplFixture = { team_h: number; team_a: number; team_h_difficulty: number; team_a_difficulty: number; event: number | null; finished: boolean }
+
+let bootstrapCache: { teams: FplTeam[]; currentGw: number } | null = null
+let bootstrapPromise: Promise<{ teams: FplTeam[]; currentGw: number }> | null = null
+
+async function getBootstrap(): Promise<{ teams: FplTeam[]; currentGw: number }> {
+  if (bootstrapCache) return bootstrapCache
+  if (!bootstrapPromise) {
+    bootstrapPromise = fetch('https://fantasy.premierleague.com/api/bootstrap-static/')
+      .then(r => r.json())
+      .then((data: { teams: FplTeam[]; events: { id: number; is_current: boolean }[] }) => {
+        const currentEvent = data.events.find(e => e.is_current) ?? data.events.find(e => !e.is_current) ?? data.events[0]
+        bootstrapCache = { teams: data.teams, currentGw: currentEvent?.id ?? 1 }
+        return bootstrapCache!
+      })
+  }
+  return bootstrapPromise
+}
+
+
 type PlayerDetailProps = {
   player: Player
   timeframe: Timeframe
@@ -50,7 +73,9 @@ export function PlayerDetail({
   const [view, setView] = useState<'chart' | 'stats'>('chart')
   const [compareOpen, setCompareOpen] = useState(false)
   const [compareQuery, setCompareQuery] = useState('')
+  const [nextFixture, setNextFixture] = useState<NextFixture>(null)
   const searchRef = useRef<HTMLDivElement>(null)
+  const fixtureCache = useRef<Map<string, NextFixture>>(new Map())
 
   const pct = changePct(player)
   const pnl = player.price - player.open
@@ -63,9 +88,38 @@ export function PlayerDetail({
   ]
   const data: ChartPoint[] = priceHistory && priceHistory.length >= 2 ? priceHistory : flatLine
 
-  // Click-outside to close compare dropdown
   useEffect(() => {
-    if (!compareOpen) return
+    const club = player.club
+    if (fixtureCache.current.has(club)) {
+      setNextFixture(fixtureCache.current.get(club)!)
+      return
+    }
+    setNextFixture(null)
+    getBootstrap().then(async ({ teams, currentGw }) => {
+      const fplTeam = teams.find(t =>
+        club.toLowerCase().includes(t.short_name.toLowerCase()) ||
+        t.name.toLowerCase().includes(club.toLowerCase())
+      )
+      if (!fplTeam) { fixtureCache.current.set(club, null); return }
+      const fixtures: FplFixture[] = await fetch(
+        `https://fantasy.premierleague.com/api/fixtures/?event=${currentGw}`
+      ).then(r => r.json())
+      const fix = fixtures.find(f =>
+        !f.finished && (f.team_h === fplTeam.id || f.team_a === fplTeam.id)
+      )
+      if (!fix) { fixtureCache.current.set(club, null); setNextFixture(null); return }
+      const isHome = fix.team_h === fplTeam.id
+      const oppId = isHome ? fix.team_a : fix.team_h
+      const opp = teams.find(t => t.id === oppId)
+      const difficulty = isHome ? fix.team_h_difficulty : fix.team_a_difficulty
+      const result: NextFixture = opp ? { opponent: opp.short_name, isHome, difficulty } : null
+      fixtureCache.current.set(club, result)
+      setNextFixture(result)
+    }).catch(() => { fixtureCache.current.set(player.club, null) })
+  }, [player.club])
+
+  // Click-outside to close compare dropdown
+  useEffect(() => {    if (!compareOpen) return
     const handler = (e: MouseEvent) => {
       if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
         setCompareOpen(false)
@@ -157,6 +211,20 @@ export function PlayerDetail({
               </>
             )
           })()}
+          <div className="h-3 w-px bg-border" aria-hidden="true" />
+          <div>
+            <dt className="text-[11px] tracking-widest text-muted-foreground">NEXT FIXTURE</dt>
+            <dd className={cn('mt-0.5 font-medium', nextFixture
+              ? nextFixture.difficulty <= 2 ? 'text-gain'
+              : nextFixture.difficulty === 3 ? 'text-amber-400'
+              : 'text-loss'
+              : 'text-muted-foreground'
+            )}>
+              {nextFixture
+                ? `${nextFixture.isHome ? 'vs' : '@'} ${nextFixture.opponent}`
+                : '—'}
+            </dd>
+          </div>
         </dl>
       </div>
 

@@ -3,7 +3,7 @@
 import { useState, useMemo, useEffect } from 'react'
 import { Briefcase, History, TrendingDown, PieChart, Search, Download, Star, Bell, X } from 'lucide-react'
 import { PieChart as RechartsPie, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from 'recharts'
-import { type Holding, type Player, type ShortPosition, type Trade, changePct, formatNumber, formatPct, formatUSD } from '@/lib/market-data'
+import { type Holding, type Player, type ShortPosition, type Trade, FEE_RATE, changePct, formatNumber, formatPct, formatUSD } from '@/lib/market-data'
 import { cn } from '@/lib/utils'
 
 type PortfolioPanelProps = {
@@ -322,6 +322,7 @@ export function PortfolioPanel({ players, allPlayers, holdings, trades, shortPos
                   <th scope="col" className={cn(th, 'text-right')}>LEVERAGE</th>
                   <th scope="col" className={cn(th, 'text-right')}>LIQ. PRICE</th>
                   <th scope="col" className={cn(th, 'text-right')}>UNREALIZED P&amp;L</th>
+                  <th scope="col" className={cn(th, 'text-right')}>BREAK-EVEN</th>
                   <th scope="col" className={cn(th, 'text-right')}>ACTION</th>
                 </tr>
               </thead>
@@ -333,6 +334,7 @@ export function PortfolioPanel({ players, allPlayers, holdings, trades, shortPos
                   const pnl = value - h.shares * h.avgPrice
                   const pnlPct = ((p.price - h.avgPrice) / h.avgPrice) * 100
                   const nearLiq = h.liquidationPrice > 0 && p.price <= h.liquidationPrice * 1.15
+                  const breakEven = h.avgPrice * (1 + FEE_RATE) / (1 - FEE_RATE)
                   return (
                     <tr key={h.playerId} className={cn('border-b border-border/60 last:border-0', nearLiq && 'bg-amber-500/5 shadow-[inset_2px_0_0_0_theme(colors.amber.500)]')}>
                       <td className={cn(td, 'font-sans font-medium text-foreground')}>
@@ -362,6 +364,9 @@ export function PortfolioPanel({ players, allPlayers, holdings, trades, shortPos
                       <td className={cn(td, 'text-right tabular-nums', pnl >= 0 ? 'text-gain' : 'text-loss')}>
                         {pnl >= 0 ? '+' : '-'}{formatUSD(Math.abs(pnl))} / {formatPct(pnlPct)}
                       </td>
+                      <td className={cn(td, 'text-right tabular-nums', p.price > breakEven ? 'text-gain' : 'text-loss')}>
+                        {formatUSD(breakEven)}
+                      </td>
                       <td className={cn(td, 'text-right')}>
                         <button
                           type="button"
@@ -376,7 +381,7 @@ export function PortfolioPanel({ players, allPlayers, holdings, trades, shortPos
                 })}
                 {filteredHoldings.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="px-4 py-8 text-center font-sans text-base text-muted-foreground">
+                    <td colSpan={9} className="px-4 py-8 text-center font-sans text-base text-muted-foreground">
                       {holdings.length === 0 ? 'No open positions. Buy shares from the order ticket to get started.' : 'No holdings match your search.'}
                     </td>
                   </tr>

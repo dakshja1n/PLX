@@ -17,13 +17,10 @@ const POSITIONS = ['All', 'GK', 'DEF', 'MID', 'FWD'] as const
 type PositionFilter = typeof POSITIONS[number]
 type SortKey = 'price' | 'change' | 'name' | 'momentum'
 type FlashDir = 'up' | 'down'
-type PriceRange = 'All' | '<$12' | '$12-24' | '$24-45' | '$45+'
 type StatusFilter = 'All' | PlayerStatus
-type ValueGap = 'All' | 'under' | 'over'
 
-const PRICE_RANGES: PriceRange[] = ['All', '<$12', '$12-24', '$24-45', '$45+']
 const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
-  { value: 'All', label: 'All Status' },
+  { value: 'All', label: 'All' },
   { value: 'active', label: 'Active' },
   { value: 'injured', label: 'Injured' },
   { value: 'suspended', label: 'Suspended' },
@@ -34,8 +31,6 @@ export function MarketBoard({ players, selectedId, onSelect, heldPlayerIds }: Ma
   const [position, setPosition]     = useState<PositionFilter>('All')
   const [club, setClub]             = useState('All')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('All')
-  const [priceRange, setPriceRange] = useState<PriceRange>('All')
-  const [valueGap, setValueGap]     = useState<ValueGap>('All')
   const [ownedOnly, setOwnedOnly]   = useState(false)
   const [watchlistOnly, setWatchlistOnly] = useState(false)
   const [watchlist, setWatchlist]   = useState<Set<string>>(new Set())
@@ -110,13 +105,6 @@ export function MarketBoard({ players, selectedId, onSelect, heldPlayerIds }: Ma
       if (statusFilter !== 'All' && p.status !== statusFilter) return false
       if (ownedOnly && heldPlayerIds && !heldPlayerIds.has(p.id)) return false
       if (watchlistOnly && watchlist && !watchlist.has(p.id)) return false
-      if (priceRange === '<$12'   && p.price >= 12)                    return false
-      if (priceRange === '$12-24' && (p.price < 12 || p.price > 24))  return false
-      if (priceRange === '$24-45' && (p.price < 24 || p.price > 45))  return false
-      if (priceRange === '$45+'   && p.price <= 45)                    return false
-      const anchor = p.marketValue / 1_000_000
-      if (valueGap === 'under' && p.marketValue > 0 && p.price >= anchor) return false
-      if (valueGap === 'over'  && p.marketValue > 0 && p.price <= anchor) return false
       return true
     })
     list = [...list].sort((a, b) => {
@@ -132,7 +120,7 @@ export function MarketBoard({ players, selectedId, onSelect, heldPlayerIds }: Ma
       return sortAsc ? diff : -diff
     })
     return list
-  }, [players, query, position, club, statusFilter, priceRange, valueGap, ownedOnly, watchlistOnly, watchlist, heldPlayerIds, sortKey, sortAsc])
+  }, [players, query, position, club, statusFilter, ownedOnly, watchlistOnly, watchlist, heldPlayerIds, sortKey, sortAsc])
 
   const toggleSort = (key: SortKey) => {
     if (sortKey === key) setSortAsc(a => !a)
@@ -287,41 +275,6 @@ export function MarketBoard({ players, selectedId, onSelect, heldPlayerIds }: Ma
         </div>
       </div>
 
-      {/* Filters row 2: price range + value gap */}
-      <div className="flex flex-wrap gap-1 border-b border-border px-3 py-1.5">
-        {PRICE_RANGES.map(range => (
-          <button
-            key={range}
-            type="button"
-            onClick={() => setPriceRange(range)}
-            className={cn(
-              'rounded-sm px-2 py-0.5 font-mono text-xs font-semibold transition-colors',
-              priceRange === range
-                ? 'bg-foreground text-background'
-                : 'bg-secondary text-muted-foreground hover:text-foreground',
-            )}
-          >
-            {range}
-          </button>
-        ))}
-        <div className="w-px self-stretch bg-border mx-0.5" aria-hidden="true" />
-        {(['All', 'under', 'over'] as ValueGap[]).map(vg => (
-          <button
-            key={vg}
-            type="button"
-            onClick={() => setValueGap(vg)}
-            className={cn(
-              'rounded-sm px-2 py-0.5 font-mono text-xs font-semibold transition-colors',
-              valueGap === vg
-                ? 'bg-foreground text-background'
-                : 'bg-secondary text-muted-foreground hover:text-foreground',
-            )}
-          >
-            {vg === 'All' ? 'Value: All' : vg === 'under' ? 'Underval.' : 'Overval.'}
-          </button>
-        ))}
-      </div>
-
       <div className="min-h-0 flex-1 overflow-y-auto">
         <table className="w-full text-left">
           <thead className="sticky top-0 bg-card">
@@ -362,7 +315,7 @@ export function MarketBoard({ players, selectedId, onSelect, heldPlayerIds }: Ma
                     selected && 'bg-accent shadow-[inset_2px_0_0_0_var(--gain)]',
                   )}
                 >
-                  <td className="w-7 py-2 pl-2 pr-0">
+                  <td className="w-5 py-2 pl-2 pr-0">
                     <button
                       type="button"
                       aria-label={watchlist.has(p.id) ? 'Remove from watchlist' : 'Add to watchlist'}
@@ -372,7 +325,7 @@ export function MarketBoard({ players, selectedId, onSelect, heldPlayerIds }: Ma
                       <Star className={cn('size-3.5', watchlist.has(p.id) && 'fill-amber-400 text-amber-400')} />
                     </button>
                   </td>
-                  <td className="max-w-0 w-full py-2 pr-1 pl-3">
+                  <td className="max-w-0 w-full py-2 pr-1 pl-1">
                     <button
                       type="button"
                       aria-pressed={selected}
