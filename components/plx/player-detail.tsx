@@ -48,9 +48,13 @@ async function getBootstrap(): Promise<{ teams: FplTeam[]; currentGw: number }> 
   if (!bootstrapPromise) {
     bootstrapPromise = fetch('https://fantasy.premierleague.com/api/bootstrap-static/')
       .then(r => r.json())
-      .then((data: { teams: FplTeam[]; events: { id: number; is_current: boolean; is_next: boolean }[] }) => {
-        const currentEvent = data.events.find(e => e.is_current) ?? data.events.find(e => e.is_next) ?? data.events[0]
-        bootstrapCache = { teams: data.teams, currentGw: currentEvent?.id ?? 1 }
+      .then((data: { teams: FplTeam[]; events: { id: number; is_current: boolean; is_next: boolean; finished: boolean }[] }) => {
+        // Pick current GW, or next GW, or first unfinished, or GW 1
+        const current = data.events.find(e => e.is_current)
+        const next = data.events.find(e => e.is_next)
+        const firstUnfinished = data.events.find(e => !e.finished)
+        const gw = (current ?? next ?? firstUnfinished ?? data.events[0]).id
+        bootstrapCache = { teams: data.teams, currentGw: gw }
         return bootstrapCache!
       })
   }
@@ -113,15 +117,15 @@ export function PlayerDetail({
       return
     }
     setNextFixtures([])
-    Promise.all([getBootstrap(), getAllFixtures()]).then(([{ teams, currentGw }, allFixtures]) => {
+    Promise.all([getBootstrap(), getAllFixtures()]).then(([{ teams }, allFixtures]) => {
       const fplTeam = teams.find(t =>
         club.toLowerCase().includes(t.short_name.toLowerCase()) ||
         t.name.toLowerCase().includes(club.toLowerCase())
       )
       if (!fplTeam) { fixtureCache.current.set(club, []); return }
-      // Get upcoming fixtures for this team (not finished, event >= currentGw), sorted by event
+      // Get next 3 upcoming fixtures for this team sorted by event number
       const upcoming = allFixtures
-        .filter(f => !f.finished && f.event !== null && f.event >= currentGw && (f.team_h === fplTeam.id || f.team_a === fplTeam.id))
+        .filter(f => !f.finished && f.event !== null && (f.team_h === fplTeam.id || f.team_a === fplTeam.id))
         .sort((a, b) => (a.event ?? 0) - (b.event ?? 0))
         .slice(0, 3)
       const result: NextFixture[] = upcoming.map(fix => {

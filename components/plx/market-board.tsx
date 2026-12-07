@@ -280,7 +280,8 @@ export function MarketBoard({ players, selectedId, onSelect, heldPlayerIds }: Ma
         <table className="w-full text-left">
           <thead className="sticky top-0 bg-card">
             <tr className="border-b border-border font-mono text-xs tracking-wider whitespace-nowrap text-muted-foreground">
-              <th scope="col" className="px-3 py-2 font-medium">
+              <th scope="col" className="w-4 py-2 pl-1.5 pr-0" aria-hidden="true" />
+              <th scope="col" className="py-2 pr-2 font-medium">
                 <button type="button" onClick={() => toggleSort('name')} className="hover:text-foreground">
                   PLAYER <SortIcon k="name" />
                 </button>
