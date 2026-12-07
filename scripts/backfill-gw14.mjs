@@ -46,6 +46,15 @@ function fplPos(elementType) {
   return 'FWD'
 }
 
+function dbPosBucket(pos) {
+  if (!pos) return 'MID'
+  const p = pos.toUpperCase()
+  if (p === 'GK') return 'GK'
+  if (['ST','CF','SS','FWD','RW','LW','LF','RF'].some(x => p.includes(x))) return 'FWD'
+  if (['CB','RB','LB','RWB','LWB','DEF'].some(x => p.includes(x))) return 'DEF'
+  return 'MID'
+}
+
 function computeDelta(pos, goals, assists, cleanSheet, goalsConceded, cbi, tackles, saves, yellows, reds, minutes, teamScore, oppScore, ownGoals, penMissed, penSaved, recoveries, xG, xA) {
   if (minutes === 0) return { delta: 0, rawPoints: 0 }
   const won  = teamScore > oppScore
@@ -77,7 +86,7 @@ function computeDelta(pos, goals, assists, cleanSheet, goalsConceded, cbi, tackl
   points *= mult
 
   const rawPoints = Math.round(points * 100) / 100
-  const delta     = Math.max(-0.08, Math.min(0.08, points / 25))
+  const delta     = Math.max(-0.08, Math.min(0.08, points / 35))
   return { delta, rawPoints }
 }
 
@@ -101,7 +110,7 @@ console.log(`${finished.length} finished fixtures`)
 
 // --- Step 3: Reset prices to FotMob anchor ---
 console.log('\nResetting prices to FotMob Dec 1 baseline...')
-const { data: players } = await sb.from('players').select('id, name, price, market_value, status')
+const { data: players } = await sb.from('players').select('id, name, price, market_value, status, position')
 let resetCount = 0
 for (const p of players) {
   const mv = Number(p.market_value ?? 0)
@@ -183,7 +192,7 @@ for (const fixture of finished) {
     const opponent  = isHome ? awayTeam : homeTeam
     const won       = teamScore > oppScore
     const drew      = teamScore === oppScore
-    const pos       = fplPos(fplEl.element_type)
+    const pos       = dbPosBucket(dbPlayer.position)
     const benched   = entry.minutes === 0 && entry.starts === 0
 
     if (benched) {

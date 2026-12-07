@@ -17,6 +17,14 @@ function fplElementTypeToPos(elementType: number): PosBucket {
   return 'FWD'
 }
 
+function dbPosBucket(pos: string): PosBucket {
+  const p = pos.toUpperCase()
+  if (p === 'GK') return 'GK'
+  if (['ST','CF','SS','FWD','RW','LW','LF','RF'].some(x => p.includes(x))) return 'FWD'
+  if (['CB','RB','LB','RWB','LWB','DEF'].some(x => p.includes(x))) return 'DEF'
+  return 'MID'
+}
+
 function computePerformanceDelta(
   pos: PosBucket,
   goals: number,
@@ -92,7 +100,7 @@ function computePerformanceDelta(
   points *= multiplier
 
   const rawPoints = Math.round(points * 100) / 100
-  const delta     = Math.max(-0.08, Math.min(0.08, points / 25))
+  const delta     = Math.max(-0.08, Math.min(0.08, points / 35))
   return { delta, rawPoints }
 }
 
@@ -298,7 +306,7 @@ export async function runUpdate(options: {
       const opponent  = isHome ? awayTeamName : homeTeamName
       const won       = teamScore > oppScore
       const drew      = teamScore === oppScore
-      const pos       = fplElementTypeToPos(fplEl.element_type)
+      const pos       = dbPosBucket(dbPlayer.position)
       const benched   = entry.minutes === 0 && entry.starts === 0
 
       if (benched) {
