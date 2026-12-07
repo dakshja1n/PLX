@@ -585,6 +585,33 @@ export async function runUpdate(options: {
   }
   if (log && liquidations > 0) console.log(`Liquidations: ${liquidations}`)
 
+  // --- Auto-sell price targets ---
+  const { data: targets } = await supabase
+    .from('price_targets')
+    .select('id, user_id, player_id, target_price, shares, players(price)')
+
+  let autoSells = 0
+  for (const t of targets ?? []) {
+    const currentPrice = Number((t.players as unknown as { price: number })?.price ?? 0)
+    if (currentPrice <= 0) continue
+    if (currentPrice >= Number(t.target_price)) {
+      try {
+        await supabase.rpc('execute_trade', {
+          p_player_id: t.player_id,
+          p_side: 'SELL',
+          p_shares: t.shares,
+          p_price: currentPrice,
+          p_leverage: 1,
+        })
+        await supabase.from('price_targets').delete().eq('id', t.id)
+        autoSells++
+      } catch {
+        // skip — holding may have been sold already
+      }
+    }
+  }
+  if (log && autoSells > 0) console.log(`Auto-sells executed: ${autoSells}`)
+
   // --- Net worth snapshots ---
   const { data: portfolios } = await supabase.from('portfolios').select('user_id, cash')
 

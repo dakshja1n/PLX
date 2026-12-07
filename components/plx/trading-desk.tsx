@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabase/client'
-import { coverShort, executeTrade, fetchHoldings, fetchNetWorthHistory, fetchPlayers, fetchPortfolio, fetchProfile, fetchPriceHistory, fetchShortPositions, fetchTrades, openShort } from '@/lib/supabase/queries'
+import { coverShort, createPriceTarget, executeTrade, fetchHoldings, fetchNetWorthHistory, fetchPlayers, fetchPortfolio, fetchProfile, fetchPriceHistory, fetchShortPositions, fetchTrades, openShort } from '@/lib/supabase/queries'
 import {
   INITIAL_PLAYERS,
   type ChartPoint,
@@ -230,6 +230,16 @@ export function TradingDesk() {
     await executeShares(shares)
   }
 
+  const setTarget = async (targetPrice: number, shares: number) => {
+    if (!userId || !player) return
+    try {
+      await createPriceTarget(userId, player.id, targetPrice, shares)
+      setNotice(`Target set: sell ${shares} × ${player.tickerName} @ $${targetPrice.toFixed(2)}`)
+    } catch (err: unknown) {
+      setNotice(`Error: ${err instanceof Error ? err.message : 'Failed to set target'}`)
+    }
+  }
+
   const executeShares = async (shares: number) => {
     if (!userId || !player) return
     if (!shares || shares <= 0) return
@@ -325,6 +335,7 @@ export function TradingDesk() {
                 shortPositions={shortPositions.filter(s => s.playerId === player.id)}
                 onExecute={execute}
                 onExecuteShares={executeShares}
+                onSetTarget={setTarget}
                 notice={notice}
               />
             </div>

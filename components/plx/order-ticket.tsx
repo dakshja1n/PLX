@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { TriangleAlert, Wallet } from 'lucide-react'
+import { Bell, TriangleAlert, Wallet } from 'lucide-react'
 import { FEE_RATE, type Player, type ShortPosition, type TradeSide, formatUSD } from '@/lib/market-data'
 import { cn } from '@/lib/utils'
 
@@ -18,6 +18,7 @@ type OrderTicketProps = {
   shortPositions: ShortPosition[]
   onExecute: () => void
   onExecuteShares: (shares: number) => void
+  onSetTarget?: (targetPrice: number, shares: number) => void
   notice: string | null
 }
 
@@ -43,10 +44,14 @@ export function OrderTicket({
   sharesInput, onSharesChange,
   leverage, onLeverageChange,
   cash, ownedShares, shortPositions,
-  onExecute, onExecuteShares, notice,
+  onExecute, onExecuteShares, onSetTarget, notice,
 }: OrderTicketProps) {
   const [entryMode, setEntryMode] = useState<'shares' | 'amount'>('shares')
   const [amountInput, setAmountInput] = useState('')
+  const [targetInput, setTargetInput] = useState('')
+  const [targetShares, setTargetShares] = useState('')
+  const [targetOpen, setTargetOpen] = useState(false)
+  const [targetNotice, setTargetNotice] = useState<string | null>(null)
 
   const isBuy   = side === 'BUY'
   const isSell  = side === 'SELL'
@@ -334,6 +339,78 @@ export function OrderTicket({
             </p>
           )}
         </div>
+
+        {/* Auto-sell target — only shown on BUY/SELL when player is owned */}
+        {onSetTarget && isSell && ownedShares > 0 && (
+          <div className="border-t border-border pt-3">
+            <button
+              type="button"
+              onClick={() => { setTargetOpen(o => !o); setTargetNotice(null) }}
+              className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <Bell className="size-3" />
+              {targetOpen ? 'Cancel target' : 'Set auto-sell target'}
+            </button>
+            {targetOpen && (
+              <div className="mt-2 flex flex-col gap-2">
+                <div className="flex gap-2">
+                  <div className="flex-1">
+                    <label htmlFor="target-price" className="font-mono text-[11px] text-muted-foreground tracking-widest">TARGET PRICE</label>
+                    <div className="relative mt-1">
+                      <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 font-mono text-sm text-muted-foreground">$</span>
+                      <input
+                        id="target-price"
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        step={0.01}
+                        value={targetInput}
+                        onChange={e => setTargetInput(e.target.value)}
+                        placeholder={player.price.toFixed(2)}
+                        className="h-8 w-full rounded-sm border border-input bg-background pl-6 pr-3 font-mono text-sm text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                      />
+                    </div>
+                  </div>
+                  <div className="w-20">
+                    <label htmlFor="target-shares" className="font-mono text-[11px] text-muted-foreground tracking-widest">SHARES</label>
+                    <input
+                      id="target-shares"
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={ownedShares}
+                      step={1}
+                      value={targetShares}
+                      onChange={e => setTargetShares(e.target.value)}
+                      placeholder={String(ownedShares)}
+                      className="mt-1 h-8 w-full rounded-sm border border-input bg-background px-3 font-mono text-sm text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const tp = Number(targetInput)
+                    const ts = Number(targetShares) || ownedShares
+                    if (!tp || tp <= player.price) { setTargetNotice('Target must be above current price.'); return }
+                    if (ts <= 0 || ts > ownedShares) { setTargetNotice(`Max ${ownedShares} shares.`); return }
+                    onSetTarget(tp, ts)
+                    setTargetInput(''); setTargetShares(''); setTargetOpen(false)
+                    setTargetNotice('Target set — will auto-sell at next price update.')
+                  }}
+                  className="h-8 rounded-sm bg-secondary font-mono text-sm font-semibold text-foreground hover:bg-secondary/80 transition-colors"
+                >
+                  Confirm target
+                </button>
+                {targetNotice && (
+                  <p className={cn('font-mono text-xs', targetNotice.startsWith('Target must') || targetNotice.startsWith('Max') ? 'text-loss' : 'text-gain')}>
+                    {targetNotice}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </section>
   )

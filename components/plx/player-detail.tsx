@@ -3,11 +3,12 @@
 import { useState, useRef, useEffect } from 'react'
 import Image from 'next/image'
 import { GitCompare, X } from 'lucide-react'
-import { type ChartPoint, type Player, type Timeframe, TIMEFRAMES, changePct, formatPct, formatUSD } from '@/lib/market-data'
+import { type ChartPoint, type Player, type PerformanceHistoryRow, type Timeframe, TIMEFRAMES, changePct, formatPct, formatUSD } from '@/lib/market-data'
 import { cn } from '@/lib/utils'
 import { PriceChart } from './price-chart'
 import { PlayerStats } from './player-stats'
 import { StatusBadge } from './status-badge'
+import { fetchPlayerPerformanceHistory } from '@/lib/supabase/queries'
 
 const CLUB_FPL_CODE: Record<string, number> = {
   'Arsenal': 3, 'Aston Villa': 7, 'Brentford': 94,
@@ -74,6 +75,7 @@ export function PlayerDetail({
   const [compareOpen, setCompareOpen] = useState(false)
   const [compareQuery, setCompareQuery] = useState('')
   const [nextFixture, setNextFixture] = useState<NextFixture>(null)
+  const [formHistory, setFormHistory] = useState<PerformanceHistoryRow[]>([])
   const searchRef = useRef<HTMLDivElement>(null)
   const fixtureCache = useRef<Map<string, NextFixture>>(new Map())
 
@@ -118,8 +120,15 @@ export function PlayerDetail({
     }).catch(() => { fixtureCache.current.set(player.club, null) })
   }, [player.club])
 
+  useEffect(() => {
+    fetchPlayerPerformanceHistory(player.id, 10)
+      .then(rows => setFormHistory(rows.filter(r => !r.match_data?.benched).slice(0, 5)))
+      .catch(() => {})
+  }, [player.id])
+
   // Click-outside to close compare dropdown
-  useEffect(() => {    if (!compareOpen) return
+  useEffect(() => {
+    if (!compareOpen) return
     const handler = (e: MouseEvent) => {
       if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
         setCompareOpen(false)
@@ -223,6 +232,32 @@ export function PlayerDetail({
               {nextFixture
                 ? `${nextFixture.isHome ? 'vs' : '@'} ${nextFixture.opponent}`
                 : '—'}
+            </dd>
+          </div>
+          <div className="h-3 w-px bg-border" aria-hidden="true" />
+          <div>
+            <dt className="text-[11px] tracking-widest text-muted-foreground">FORM</dt>
+            <dd className="mt-0.5 font-medium tabular-nums">
+              {formHistory.length === 0 ? (
+                <span className="text-muted-foreground">—</span>
+              ) : (() => {
+                const avg = formHistory.reduce((s, r) => s + r.performance_delta_pct, 0) / formHistory.length
+                return (
+                  <div className="flex flex-col gap-0.5">
+                    <span className={cn('font-mono text-sm', avg >= 0 ? 'text-gain' : 'text-loss')}>
+                      {avg >= 0 ? '+' : ''}{avg.toFixed(2)}%
+                    </span>
+                    <div className="flex gap-0.5">
+                      {formHistory.map((r, i) => (
+                        <span
+                          key={i}
+                          className={cn('inline-block size-1.5 rounded-full', r.performance_delta_pct > 0 ? 'bg-gain' : r.performance_delta_pct < 0 ? 'bg-loss' : 'bg-muted-foreground/40')}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )
+              })()}
             </dd>
           </div>
         </dl>

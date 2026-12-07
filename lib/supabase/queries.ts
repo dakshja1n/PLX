@@ -67,6 +67,30 @@ export async function fetchWeeklyLeaderboard() {
   return (data ?? []) as { rank: number; user_id: string; display_name: string | null; best_day_pct: number; best_day_abs: number; recorded_on: string }[]
 }
 
+export type PriceTarget = { id: string; player_id: string; target_price: number; shares: number; created_at: string }
+
+export async function fetchPriceTargets(userId: string): Promise<PriceTarget[]> {
+  const { data, error } = await supabase
+    .from('price_targets')
+    .select('id, player_id, target_price, shares, created_at')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return (data ?? []) as PriceTarget[]
+}
+
+export async function createPriceTarget(userId: string, playerId: string, targetPrice: number, shares: number): Promise<void> {
+  const { error } = await supabase
+    .from('price_targets')
+    .insert({ user_id: userId, player_id: playerId, target_price: targetPrice, shares })
+  if (error) throw error
+}
+
+export async function deletePriceTarget(id: string): Promise<void> {
+  const { error } = await supabase.from('price_targets').delete().eq('id', id)
+  if (error) throw error
+}
+
 export async function fetchProfile(userId: string) {
   const { data, error } = await supabase
     .from('profiles')
