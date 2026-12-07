@@ -250,8 +250,11 @@ export async function runUpdate(options: {
   if (!supabaseUrl || !serviceRoleKey) throw new Error('Missing Supabase credentials')
 
   const supabase = createClient(supabaseUrl, serviceRoleKey)
-  const today    = options.targetDate ?? new Date().toISOString().slice(0, 10)
-  const log      = options.verbose !== false
+  // Default to yesterday UTC — matches that ended Saturday evening are queried
+  // at midnight Sunday, so "today" would return 0 completed fixtures.
+  const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  const today     = options.targetDate ?? yesterday
+  const log       = options.verbose !== false
 
   if (log) console.log(`Running price update for ${today}`)
 
@@ -280,6 +283,9 @@ export async function runUpdate(options: {
 
   // ESPN date format: YYYYMMDD
   const espnDate = today.replace(/-/g, '')
+
+  // Tracks players seen in any completed fixture — used to clear stale injury status
+  const seenPlayerIds = new Set<string>()
 
   // Accumulate per-player deltas across all leagues
   type PlayerEntry = {
@@ -409,6 +415,7 @@ export async function runUpdate(options: {
 
           const dbPlayer = playerByName.get(normaliseName(rosterPlayer.athlete.fullName))
           if (!dbPlayer) continue
+          seenPlayerIds.add(dbPlayer.id)
 
           const statMap: Record<string, number> = {}
           for (const s of rosterPlayer.stats) statMap[s.name] = s.value
@@ -567,6 +574,21 @@ export async function runUpdate(options: {
   }
 
   if (log) console.log(`\nPrice updates: ${updated} updated, ${errors} errors, ${fixturesProcessed} fixtures processed`)
+
+  // Clear stale injured/suspended status for any player who appeared in a completed fixture
+  if (seenPlayerIds.size > 0) {
+    const idsToActivate = Array.from(seenPlayerIds).filter(id => {
+      const p = players.find(pl => pl.id === id)
+      return p && p.status !== 'active'
+    })
+    if (idsToActivate.length > 0) {
+      await supabase
+        .from('players')
+        .update({ status: 'active' })
+        .in('id', idsToActivate)
+      if (log) console.log(`Status cleared: ${idsToActivate.length} players set to active`)
+    }
+  }
 
   // --- Demand nudge ---
   const NUDGE_PER_SHARE = 0.001
