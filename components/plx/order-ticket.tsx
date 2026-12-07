@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { TriangleAlert, Wallet } from 'lucide-react'
 import { FEE_RATE, type Player, type ShortPosition, type TradeSide, formatUSD } from '@/lib/market-data'
 import { cn } from '@/lib/utils'
@@ -16,6 +17,7 @@ type OrderTicketProps = {
   ownedShares: number
   shortPositions: ShortPosition[]
   onExecute: () => void
+  onExecuteShares: (shares: number) => void
   notice: string | null
 }
 
@@ -41,16 +43,27 @@ export function OrderTicket({
   sharesInput, onSharesChange,
   leverage, onLeverageChange,
   cash, ownedShares, shortPositions,
-  onExecute, notice,
+  onExecute, onExecuteShares, notice,
 }: OrderTicketProps) {
+  const [entryMode, setEntryMode] = useState<'shares' | 'amount'>('shares')
+  const [amountInput, setAmountInput] = useState('')
+
   const isBuy   = side === 'BUY'
   const isSell  = side === 'SELL'
   const isShort = side === 'SHORT'
   const isCover = side === 'COVER'
   const locked  = player.status === 'injured' || player.status === 'suspended'
 
-  const shares     = Number.parseInt(sharesInput, 10)
-  const validShares = Number.isFinite(shares) && shares > 0 ? shares : 0
+  // Derive shares from whichever input is active
+  const sharesFromAmount = entryMode === 'amount'
+    ? Math.floor(Number(amountInput.replace(/[^0-9.]/g, '')) / player.price)
+    : 0
+
+  const rawShares = entryMode === 'shares'
+    ? Number.parseInt(sharesInput, 10)
+    : sharesFromAmount
+  const validShares = Number.isFinite(rawShares) && rawShares > 0 ? rawShares : 0
+
   const notional   = validShares * player.price
   const equity     = notional / leverage
   const borrowed   = notional - equity
@@ -79,6 +92,24 @@ export function OrderTicket({
 
   const canExecute  = !locked && validShares > 0 && !error
   const activeTab   = SIDE_TABS.find(t => t.id === side)!
+
+  // In amount mode, bypass sharesInput state and pass computed shares directly
+  const handleExecute = () => {
+    if (entryMode === 'amount') {
+      onExecuteShares(validShares)
+    } else {
+      onExecute()
+    }
+  }
+
+  const handlePreset = (ratio: number) => {
+    const qty = Math.floor(capacity * ratio)
+    if (entryMode === 'shares') {
+      onSharesChange(String(qty))
+    } else {
+      setAmountInput((qty * player.price).toFixed(2))
+    }
+  }
 
   return (
     <section className="flex flex-col rounded-lg border border-border bg-card" aria-labelledby="order-ticket-title">
@@ -147,33 +178,68 @@ export function OrderTicket({
           </span>
         </div>
 
-        {/* Shares input */}
+        {/* Input mode toggle + input */}
         <div>
           <div className="flex items-center justify-between mb-1.5">
-            <label htmlFor="share-qty" className="font-mono text-[11px] tracking-widest text-muted-foreground">
-              SHARES
-            </label>
-            <span id="share-capacity" className="font-mono text-[11px] text-muted-foreground">max {capacity}</span>
+            <div className="flex rounded-sm border border-border overflow-hidden">
+              {(['shares', 'amount'] as const).map(mode => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setEntryMode(mode)}
+                  className={cn(
+                    'px-2.5 py-0.5 font-mono text-[11px] font-semibold border-r border-border last:border-r-0 transition-colors tracking-wide',
+                    entryMode === mode ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  {mode === 'shares' ? 'SHARES' : 'AMOUNT'}
+                </button>
+              ))}
+            </div>
+            {entryMode === 'shares' ? (
+              <span id="share-capacity" className="font-mono text-[11px] text-muted-foreground">max {capacity}</span>
+            ) : (
+              <span className="font-mono text-[11px] text-muted-foreground">
+                {validShares > 0 ? `= ${validShares} share${validShares === 1 ? '' : 's'}` : `max ${formatUSD(capacity * player.price)}`}
+              </span>
+            )}
           </div>
-          <input
-            id="share-qty"
-            type="number"
-            inputMode="numeric"
-            min={0}
-            step={1}
-            value={sharesInput}
-            onChange={(e) => onSharesChange(e.target.value.replace(/[^0-9]/g, ''))}
-            placeholder="0"
-            className="h-9 w-full rounded-sm border border-input bg-background px-3 font-mono text-base text-foreground tabular-nums placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            aria-describedby="share-capacity"
-          />
-          {/* Quick-fill — text buttons, no border boxes */}
+          {entryMode === 'shares' ? (
+            <input
+              id="share-qty"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              step={1}
+              value={sharesInput}
+              onChange={(e) => onSharesChange(e.target.value.replace(/[^0-9]/g, ''))}
+              placeholder="0"
+              className="h-9 w-full rounded-sm border border-input bg-background px-3 font-mono text-base text-foreground tabular-nums placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              aria-describedby="share-capacity"
+            />
+          ) : (
+            <div className="relative">
+              <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 font-mono text-base text-muted-foreground">$</span>
+              <input
+                id="amount-input"
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step={0.01}
+                value={amountInput}
+                onChange={(e) => setAmountInput(e.target.value.replace(/[^0-9.]/g, ''))}
+                placeholder="0.00"
+                className="h-9 w-full rounded-sm border border-input bg-background pl-6 pr-3 font-mono text-base text-foreground tabular-nums placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              />
+            </div>
+          )}
+          {/* Quick-fill */}
           <div className="mt-1.5 flex gap-2">
             {PRESETS.map(({ label, ratio }) => (
               <button
                 key={label}
                 type="button"
-                onClick={() => onSharesChange(String(Math.floor(capacity * ratio)))}
+                onClick={() => handlePreset(ratio)}
                 className="font-mono text-xs text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {label}
@@ -245,7 +311,7 @@ export function OrderTicket({
         {/* Execute — full width, solid, only colour that matters */}
         <button
           type="button"
-          onClick={onExecute}
+          onClick={handleExecute}
           disabled={!canExecute}
           className={cn(
             'h-9 w-full rounded-sm text-base font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-30',

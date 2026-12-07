@@ -219,6 +219,12 @@ export function TradingDesk() {
     if (!userId || !player) return
     const shares = Number.parseInt(sharesInput, 10)
     if (!shares || shares <= 0) return
+    await executeShares(shares)
+  }
+
+  const executeShares = async (shares: number) => {
+    if (!userId || !player) return
+    if (!shares || shares <= 0) return
     try {
       if (side === 'SHORT') {
         await openShort(player.id, shares, player.price)
@@ -304,6 +310,7 @@ export function TradingDesk() {
                 ownedShares={ownedShares}
                 shortPositions={shortPositions.filter(s => s.playerId === player.id)}
                 onExecute={execute}
+                onExecuteShares={executeShares}
                 notice={notice}
               />
             </div>
