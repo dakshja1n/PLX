@@ -39,19 +39,35 @@ type FplFixture = { team_h: number; team_a: number; team_h_difficulty: number; t
 
 let bootstrapCache: { teams: FplTeam[]; currentGw: number } | null = null
 let bootstrapPromise: Promise<{ teams: FplTeam[]; currentGw: number }> | null = null
+// All upcoming fixtures fetched once
+let allFixturesCache: FplFixture[] | null = null
+let allFixturesPromise: Promise<FplFixture[]> | null = null
 
 async function getBootstrap(): Promise<{ teams: FplTeam[]; currentGw: number }> {
   if (bootstrapCache) return bootstrapCache
   if (!bootstrapPromise) {
     bootstrapPromise = fetch('https://fantasy.premierleague.com/api/bootstrap-static/')
       .then(r => r.json())
-      .then((data: { teams: FplTeam[]; events: { id: number; is_current: boolean }[] }) => {
-        const currentEvent = data.events.find(e => e.is_current) ?? data.events.find(e => !e.is_current) ?? data.events[0]
+      .then((data: { teams: FplTeam[]; events: { id: number; is_current: boolean; is_next: boolean }[] }) => {
+        const currentEvent = data.events.find(e => e.is_current) ?? data.events.find(e => e.is_next) ?? data.events[0]
         bootstrapCache = { teams: data.teams, currentGw: currentEvent?.id ?? 1 }
         return bootstrapCache!
       })
   }
   return bootstrapPromise
+}
+
+async function getAllFixtures(): Promise<FplFixture[]> {
+  if (allFixturesCache) return allFixturesCache
+  if (!allFixturesPromise) {
+    allFixturesPromise = fetch('https://fantasy.premierleague.com/api/fixtures/')
+      .then(r => r.json())
+      .then((data: FplFixture[]) => {
+        allFixturesCache = data
+        return data
+      })
+  }
+  return allFixturesPromise
 }
 
 
@@ -74,10 +90,10 @@ export function PlayerDetail({
   const [view, setView] = useState<'chart' | 'stats'>('chart')
   const [compareOpen, setCompareOpen] = useState(false)
   const [compareQuery, setCompareQuery] = useState('')
-  const [nextFixture, setNextFixture] = useState<NextFixture>(null)
+  const [nextFixtures, setNextFixtures] = useState<NextFixture[]>([])
   const [formHistory, setFormHistory] = useState<PerformanceHistoryRow[]>([])
   const searchRef = useRef<HTMLDivElement>(null)
-  const fixtureCache = useRef<Map<string, NextFixture>>(new Map())
+  const fixtureCache = useRef<Map<string, NextFixture[]>>(new Map())
 
   const pct = changePct(player)
   const pnl = player.price - player.open
@@ -93,31 +109,31 @@ export function PlayerDetail({
   useEffect(() => {
     const club = player.club
     if (fixtureCache.current.has(club)) {
-      setNextFixture(fixtureCache.current.get(club)!)
+      setNextFixtures(fixtureCache.current.get(club)!)
       return
     }
-    setNextFixture(null)
-    getBootstrap().then(async ({ teams, currentGw }) => {
+    setNextFixtures([])
+    Promise.all([getBootstrap(), getAllFixtures()]).then(([{ teams, currentGw }, allFixtures]) => {
       const fplTeam = teams.find(t =>
         club.toLowerCase().includes(t.short_name.toLowerCase()) ||
         t.name.toLowerCase().includes(club.toLowerCase())
       )
-      if (!fplTeam) { fixtureCache.current.set(club, null); return }
-      const fixtures: FplFixture[] = await fetch(
-        `https://fantasy.premierleague.com/api/fixtures/?event=${currentGw}`
-      ).then(r => r.json())
-      const fix = fixtures.find(f =>
-        !f.finished && (f.team_h === fplTeam.id || f.team_a === fplTeam.id)
-      )
-      if (!fix) { fixtureCache.current.set(club, null); setNextFixture(null); return }
-      const isHome = fix.team_h === fplTeam.id
-      const oppId = isHome ? fix.team_a : fix.team_h
-      const opp = teams.find(t => t.id === oppId)
-      const difficulty = isHome ? fix.team_h_difficulty : fix.team_a_difficulty
-      const result: NextFixture = opp ? { opponent: opp.short_name, isHome, difficulty } : null
+      if (!fplTeam) { fixtureCache.current.set(club, []); return }
+      // Get upcoming fixtures for this team (not finished, event >= currentGw), sorted by event
+      const upcoming = allFixtures
+        .filter(f => !f.finished && f.event !== null && f.event >= currentGw && (f.team_h === fplTeam.id || f.team_a === fplTeam.id))
+        .sort((a, b) => (a.event ?? 0) - (b.event ?? 0))
+        .slice(0, 3)
+      const result: NextFixture[] = upcoming.map(fix => {
+        const isHome = fix.team_h === fplTeam.id
+        const oppId = isHome ? fix.team_a : fix.team_h
+        const opp = teams.find(t => t.id === oppId)
+        const difficulty = isHome ? fix.team_h_difficulty : fix.team_a_difficulty
+        return opp ? { opponent: opp.short_name, isHome, difficulty } : null
+      }).filter(Boolean) as NextFixture[]
       fixtureCache.current.set(club, result)
-      setNextFixture(result)
-    }).catch(() => { fixtureCache.current.set(player.club, null) })
+      setNextFixtures(result)
+    }).catch(() => { fixtureCache.current.set(player.club, []) })
   }, [player.club])
 
   useEffect(() => {
@@ -222,16 +238,24 @@ export function PlayerDetail({
           })()}
           <div className="h-3 w-px bg-border" aria-hidden="true" />
           <div>
-            <dt className="text-[11px] tracking-widest text-muted-foreground">NEXT FIXTURE</dt>
-            <dd className={cn('mt-0.5 font-medium', nextFixture
-              ? nextFixture.difficulty <= 2 ? 'text-gain'
-              : nextFixture.difficulty === 3 ? 'text-amber-400'
-              : 'text-loss'
-              : 'text-muted-foreground'
-            )}>
-              {nextFixture
-                ? `${nextFixture.isHome ? 'vs' : '@'} ${nextFixture.opponent}`
-                : '—'}
+            <dt className="text-[11px] tracking-widest text-muted-foreground mb-1">FIXTURES</dt>
+            <dd>
+              {nextFixtures.length === 0 ? (
+                <span className="font-mono text-sm text-muted-foreground">—</span>
+              ) : (
+                <div className="flex gap-1">
+                  {nextFixtures.map((fix, i) => {
+                    if (!fix) return null
+                    const bg = fix.difficulty <= 2 ? 'bg-gain/20 text-gain' : fix.difficulty === 3 ? 'bg-amber-500/20 text-amber-400' : 'bg-loss/20 text-loss'
+                    return (
+                      <div key={i} className={cn('flex items-center gap-0.5 rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold', bg)}>
+                        <span>{fix.isHome ? '⌂' : '✈'}</span>
+                        <span>{fix.opponent}</span>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
             </dd>
           </div>
           <div className="h-3 w-px bg-border" aria-hidden="true" />

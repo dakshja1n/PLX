@@ -156,7 +156,7 @@ export function MarketBoard({ players, selectedId, onSelect, heldPlayerIds }: Ma
         </div>
       </div>
 
-      {/* Filters row 1: position + owned + club + status */}
+      {/* Filters row 1: position + owned + watchlist + club (right) */}
       <div className="flex gap-2 border-b border-border px-3 py-2">
         {/* Position pills */}
         <div className="flex gap-1">
@@ -208,70 +208,71 @@ export function MarketBoard({ players, selectedId, onSelect, heldPlayerIds }: Ma
             Watchlist
           </button>
         )}
+      </div>
 
-        <div className="ml-auto flex shrink-0 gap-1.5">
-          {/* Club dropdown */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => { setClubOpen(o => !o); setStatusOpen(false) }}
-              className="flex h-7 items-center gap-1 rounded-sm border border-border bg-secondary px-2 font-mono text-xs text-muted-foreground hover:text-foreground"
-            >
-              <span className="max-w-[72px] truncate">{club === 'All' ? 'All Clubs' : club}</span>
-              <ChevronDown className="size-3 shrink-0" />
-            </button>
-            {clubOpen && (
-              <div className="absolute right-0 top-full z-50 mt-1 max-h-56 w-48 overflow-y-auto rounded-md border border-border bg-card shadow-lg">
-                {clubs.map(c => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => { setClub(c); setClubOpen(false) }}
-                    className={cn(
-                      'block w-full px-3 py-1.5 text-left font-mono text-[13px] hover:bg-accent',
-                      club === c ? 'text-foreground font-semibold' : 'text-muted-foreground',
-                    )}
-                  >
-                    {c}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+      {/* Filters row 2: club + status */}
+      <div className="flex gap-1.5 border-b border-border px-3 py-1.5">
+        {/* Club dropdown */}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => { setClubOpen(o => !o); setStatusOpen(false) }}
+            className="flex h-7 items-center gap-1 rounded-sm border border-border bg-secondary px-2 font-mono text-xs text-muted-foreground hover:text-foreground"
+          >
+            <span className="max-w-[72px] truncate">{club === 'All' ? 'All Clubs' : club}</span>
+            <ChevronDown className="size-3 shrink-0" />
+          </button>
+          {clubOpen && (
+            <div className="absolute left-0 top-full z-50 mt-1 max-h-56 w-48 overflow-y-auto rounded-md border border-border bg-card shadow-lg">
+              {clubs.map(c => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => { setClub(c); setClubOpen(false) }}
+                  className={cn(
+                    'block w-full px-3 py-1.5 text-left font-mono text-[13px] hover:bg-accent',
+                    club === c ? 'text-foreground font-semibold' : 'text-muted-foreground',
+                  )}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
-          {/* Status dropdown */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => { setStatusOpen(o => !o); setClubOpen(false) }}
-              className={cn(
-                'flex h-7 items-center gap-1 rounded-sm border px-2 font-mono text-xs transition-colors',
-                statusFilter !== 'All'
-                  ? 'border-gain/40 bg-gain/10 text-gain'
-                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground',
-              )}
-            >
-              <span>{statusFilter === 'All' ? 'Status' : statusFilter.charAt(0).toUpperCase() + statusFilter.slice(1)}</span>
-              <ChevronDown className="size-3 shrink-0" />
-            </button>
-            {statusOpen && (
-              <div className="absolute right-0 top-full z-50 mt-1 w-36 overflow-hidden rounded-md border border-border bg-card shadow-lg">
-                {STATUS_OPTIONS.map(opt => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => { setStatusFilter(opt.value); setStatusOpen(false) }}
-                    className={cn(
-                      'block w-full px-3 py-1.5 text-left font-mono text-[13px] hover:bg-accent',
-                      statusFilter === opt.value ? 'text-foreground font-semibold' : 'text-muted-foreground',
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
+        {/* Status dropdown */}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => { setStatusOpen(o => !o); setClubOpen(false) }}
+            className={cn(
+              'flex h-7 items-center gap-1 rounded-sm border px-2 font-mono text-xs transition-colors',
+              statusFilter !== 'All'
+                ? 'border-gain/40 bg-gain/10 text-gain'
+                : 'border-border bg-secondary text-muted-foreground hover:text-foreground',
             )}
-          </div>
+          >
+            <span>{statusFilter === 'All' ? 'All Status' : statusFilter.charAt(0).toUpperCase() + statusFilter.slice(1)}</span>
+            <ChevronDown className="size-3 shrink-0" />
+          </button>
+          {statusOpen && (
+            <div className="absolute left-0 top-full z-50 mt-1 w-36 overflow-hidden rounded-md border border-border bg-card shadow-lg">
+              {STATUS_OPTIONS.map(opt => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => { setStatusFilter(opt.value); setStatusOpen(false) }}
+                  className={cn(
+                    'block w-full px-3 py-1.5 text-left font-mono text-[13px] hover:bg-accent',
+                    statusFilter === opt.value ? 'text-foreground font-semibold' : 'text-muted-foreground',
+                  )}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -315,7 +316,7 @@ export function MarketBoard({ players, selectedId, onSelect, heldPlayerIds }: Ma
                     selected && 'bg-accent shadow-[inset_2px_0_0_0_var(--gain)]',
                   )}
                 >
-                  <td className="w-5 py-2 pl-2 pr-0">
+                  <td className="w-4 py-2 pl-1.5 pr-0">
                     <button
                       type="button"
                       aria-label={watchlist.has(p.id) ? 'Remove from watchlist' : 'Add to watchlist'}
@@ -325,7 +326,7 @@ export function MarketBoard({ players, selectedId, onSelect, heldPlayerIds }: Ma
                       <Star className={cn('size-3.5', watchlist.has(p.id) && 'fill-amber-400 text-amber-400')} />
                     </button>
                   </td>
-                  <td className="max-w-0 w-full py-2 pr-1 pl-1">
+                  <td className="max-w-0 w-full py-2 pr-1 pl-0.5">
                     <button
                       type="button"
                       aria-pressed={selected}
