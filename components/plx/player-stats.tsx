@@ -7,58 +7,80 @@ import { cn } from '@/lib/utils'
 
 type PlayerStatsProps = {
   playerId: string
+  position: string
 }
 
 function formatDate(iso: string): string {
   const d = new Date(iso)
-  const dd = String(d.getUTCDate()).padStart(2, '0')
-  const mm = String(d.getUTCMonth() + 1).padStart(2, '0')
-  return `${dd}.${mm}`
+  return `${String(d.getUTCDate()).padStart(2,'0')}.${String(d.getUTCMonth()+1).padStart(2,'0')}`
 }
+
+function fmt1(n: number) { return n.toFixed(1) }
 
 const th = 'px-2 py-2 font-medium whitespace-nowrap'
 const td = 'px-2 py-2 whitespace-nowrap tabular-nums'
 
-export function PlayerStats({ playerId }: PlayerStatsProps) {
-  const [rows, setRows] = useState<PerformanceHistoryRow[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+function posBucket(pos: string): 'GK' | 'DEF' | 'MID' | 'FWD' {
+  const p = pos.toUpperCase()
+  if (p === 'GK') return 'GK'
+  if (['ST','CF','SS','FWD'].some(x => p.includes(x))) return 'FWD'
+  if (['CB','RB','LB','RWB','LWB','DEF'].some(x => p.includes(x))) return 'DEF'
+  return 'MID'
+}
+
+// Penalty stats are only meaningful if the match had a penalty event.
+// We approximate: if penalties_saved > 0 for GK, or penalties_missed > 0, a pen occurred.
+// Otherwise we show n/a.
+function penSavedDisplay(m: PerformanceHistoryRow['match_data']): string {
+  if (!m) return 'n/a'
+  // If a pen was saved or missed, the match had a penalty
+  const penOccurred = (m.penalties_saved ?? 0) > 0 || (m.penalties_missed ?? 0) > 0
+  if (!penOccurred) return 'n/a'
+  return String(m.penalties_saved ?? 0)
+}
+
+function penMissedDisplay(m: PerformanceHistoryRow['match_data']): string {
+  if (!m) return 'n/a'
+  const penOccurred = (m.penalties_saved ?? 0) > 0 || (m.penalties_missed ?? 0) > 0
+  if (!penOccurred) return 'n/a'
+  return String(m.penalties_missed ?? 0)
+}
+
+export function PlayerStats({ playerId, position }: PlayerStatsProps) {
+  const [rows, setRows]         = useState<PerformanceHistoryRow[]>([])
+  const [loading, setLoading]   = useState(true)
+  const [error, setError]       = useState<string | null>(null)
+  const [expanded, setExpanded] = useState(false)
+
+  const pos = posBucket(position)
 
   useEffect(() => {
     let cancelled = false
     setLoading(true)
     setError(null)
     fetchPlayerPerformanceHistory(playerId)
-      .then((data) => { if (!cancelled) { setRows(data); setLoading(false) } })
-      .catch((e) => { if (!cancelled) { setError(e?.message ?? 'Failed to load'); setLoading(false) } })
+      .then(data => { if (!cancelled) { setRows(data); setLoading(false) } })
+      .catch(e   => { if (!cancelled) { setError(e?.message ?? 'Failed to load'); setLoading(false) } })
     return () => { cancelled = true }
   }, [playerId])
 
-  if (loading) {
-    return (
-      <div className="flex flex-1 items-center justify-center px-4 py-8">
-        <p className="font-mono text-sm text-muted-foreground">Loading match history...</p>
-      </div>
-    )
-  }
-
-  if (error) {
-    return (
-      <div className="flex flex-1 items-center justify-center px-4 py-8">
-        <p className="font-mono text-sm text-loss">{error}</p>
-      </div>
-    )
-  }
-
-  if (rows.length === 0) {
-    return (
-      <div className="flex flex-1 items-center justify-center px-4 py-8">
-        <p className="font-mono text-sm text-muted-foreground text-center">
-          No match history yet. Data accumulates from nightly price updates.
-        </p>
-      </div>
-    )
-  }
+  if (loading) return (
+    <div className="flex flex-1 items-center justify-center px-4 py-8">
+      <p className="font-mono text-sm text-muted-foreground">Loading match history...</p>
+    </div>
+  )
+  if (error) return (
+    <div className="flex flex-1 items-center justify-center px-4 py-8">
+      <p className="font-mono text-sm text-loss">{error}</p>
+    </div>
+  )
+  if (rows.length === 0) return (
+    <div className="flex flex-1 items-center justify-center px-4 py-8">
+      <p className="font-mono text-sm text-muted-foreground text-center">
+        No match history yet. Data accumulates from nightly price updates.
+      </p>
+    </div>
+  )
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -66,74 +88,295 @@ export function PlayerStats({ playerId }: PlayerStatsProps) {
         <table className="w-full text-left">
           <thead className="sticky top-0 bg-card">
             <tr className="border-b border-border font-mono text-[10px] tracking-widest text-muted-foreground">
+
+              {/* Always: date, opponent, min */}
               <th scope="col" className={th}>DATE</th>
               <th scope="col" className={th}>OPPONENT</th>
-              <th scope="col" className={cn(th, 'text-right')} title="Minutes played">MIN</th>
-              <th scope="col" className={cn(th, 'text-right')} title="Goals">G</th>
-              <th scope="col" className={cn(th, 'text-right')} title="Assists">A</th>
-              <th scope="col" className={cn(th, 'text-right')} title="Own goals">OG</th>
-              <th scope="col" className={cn(th, 'text-right')} title="Clean sheet">CS</th>
-              <th scope="col" className={cn(th, 'text-right')} title="Tackles">TKL</th>
-              <th scope="col" className={cn(th, 'text-right')} title="Saves (GK)">SV</th>
-              <th scope="col" className={cn(th, 'text-right')} title="Clearances, blocks & interceptions">CBI</th>
-              <th scope="col" className={cn(th, 'text-right')}>PRICE</th>
+              <th scope="col" className={cn(th,'text-right')} title="Minutes played">MIN</th>
+              {/* Cards always primary — minute not available from FPL */}
+              <th scope="col" className={cn(th,'text-right')} title="Yellow card">YC</th>
+              <th scope="col" className={cn(th,'text-right')} title="Red card">RC</th>
+
+              {/* GK primary: CS, SV, GC, PS, xA */}
+              {pos === 'GK' && <>
+                <th scope="col" className={cn(th,'text-right')} title="Clean sheet">CS</th>
+                <th scope="col" className={cn(th,'text-right')} title="Goals conceded">GC</th>
+                <th scope="col" className={cn(th,'text-right')} title="Saves">SV</th>
+                <th scope="col" className={cn(th,'text-right')} title="Penalties saved">PS</th>
+                <th scope="col" className={cn(th,'text-right')} title="Expected assists">xA</th>
+              </>}
+              {/* GK expanded: G, A, CBI, REC, OG */}
+              {expanded && pos === 'GK' && <>
+                <th scope="col" className={cn(th,'text-right')} title="Goals">G</th>
+                <th scope="col" className={cn(th,'text-right')} title="Assists">A</th>
+                <th scope="col" className={cn(th,'text-right')} title="Clearances, blocks & interceptions">CBI</th>
+                <th scope="col" className={cn(th,'text-right')} title="Recoveries">REC</th>
+                <th scope="col" className={cn(th,'text-right')} title="Own goals">OG</th>
+              </>}
+
+              {/* DEF primary: G, A, CS, GC, CBI, TKL, REC */}
+              {pos === 'DEF' && <>
+                <th scope="col" className={cn(th,'text-right')} title="Goals">G</th>
+                <th scope="col" className={cn(th,'text-right')} title="Assists">A</th>
+                <th scope="col" className={cn(th,'text-right')} title="Clean sheet">CS</th>
+                <th scope="col" className={cn(th,'text-right')} title="Goals conceded">GC</th>
+                <th scope="col" className={cn(th,'text-right')} title="Clearances, blocks & interceptions">CBI</th>
+                <th scope="col" className={cn(th,'text-right')} title="Tackles">TKL</th>
+                <th scope="col" className={cn(th,'text-right')} title="Recoveries">REC</th>
+              </>}
+              {/* DEF expanded: xG, xA, PM */}
+              {expanded && pos === 'DEF' && <>
+                <th scope="col" className={cn(th,'text-right')} title="Expected goals">xG</th>
+                <th scope="col" className={cn(th,'text-right')} title="Expected assists">xA</th>
+                <th scope="col" className={cn(th,'text-right')} title="Penalties missed">PM</th>
+              </>}
+
+              {/* FWD primary: G, A, xG, xA, PM */}
+              {pos === 'FWD' && <>
+                <th scope="col" className={cn(th,'text-right')} title="Goals">G</th>
+                <th scope="col" className={cn(th,'text-right')} title="Assists">A</th>
+                <th scope="col" className={cn(th,'text-right')} title="Expected goals">xG</th>
+                <th scope="col" className={cn(th,'text-right')} title="Expected assists">xA</th>
+                <th scope="col" className={cn(th,'text-right')} title="Penalties missed">PM</th>
+              </>}
+              {/* FWD expanded: CS, GC, CBI, REC */}
+              {expanded && pos === 'FWD' && <>
+                <th scope="col" className={cn(th,'text-right')} title="Clean sheet">CS</th>
+                <th scope="col" className={cn(th,'text-right')} title="Goals conceded">GC</th>
+                <th scope="col" className={cn(th,'text-right')} title="Clearances, blocks & interceptions">CBI</th>
+                <th scope="col" className={cn(th,'text-right')} title="Recoveries">REC</th>
+              </>}
+
+              {/* MID primary: G, A, CS, GC, TKL, PM, CBI, REC, xG, xA */}
+              {pos === 'MID' && <>
+                <th scope="col" className={cn(th,'text-right')} title="Goals">G</th>
+                <th scope="col" className={cn(th,'text-right')} title="Assists">A</th>
+                <th scope="col" className={cn(th,'text-right')} title="Clean sheet">CS</th>
+                <th scope="col" className={cn(th,'text-right')} title="Goals conceded">GC</th>
+                <th scope="col" className={cn(th,'text-right')} title="Tackles">TKL</th>
+                <th scope="col" className={cn(th,'text-right')} title="Penalties missed">PM</th>
+                <th scope="col" className={cn(th,'text-right')} title="Clearances, blocks & interceptions">CBI</th>
+                <th scope="col" className={cn(th,'text-right')} title="Recoveries">REC</th>
+                <th scope="col" className={cn(th,'text-right')} title="Expected goals">xG</th>
+                <th scope="col" className={cn(th,'text-right')} title="Expected assists">xA</th>
+              </>}
+              {/* MID expanded: saves */}
+              {expanded && pos === 'MID' && <>
+                <th scope="col" className={cn(th,'text-right')} title="Saves">SV</th>
+              </>}
+
+              <th scope="col" className={cn(th,'text-right')}>
+                <button
+                  onClick={() => setExpanded(e => !e)}
+                  className="font-mono text-[10px] tracking-widest text-muted-foreground hover:text-foreground transition-colors"
+                  title={expanded ? 'Show fewer stats' : 'Show more stats'}
+                >
+                  {expanded ? '−' : '+'}
+                </button>
+              </th>
+              <th scope="col" className={cn(th,'text-right')}>PRICE</th>
             </tr>
           </thead>
-          <tbody className="font-mono text-sm">
-            {rows.map((row) => {
-              const priceDelta = row.price_after - row.price_before
-              const positive   = priceDelta >= 0
-              const m          = row.match_data
 
-              const resultColor = m?.result?.endsWith('W')
-                ? 'text-gain'
-                : m?.result?.endsWith('L')
-                ? 'text-loss'
-                : 'text-muted-foreground'
+          <tbody className="font-mono text-sm">
+            {rows.map(row => {
+              const priceDelta  = row.price_after - row.price_before
+              const positive    = priceDelta >= 0
+              const m           = row.match_data
+              const resultColor = m?.result?.endsWith('W') ? 'text-gain' : m?.result?.endsWith('L') ? 'text-loss' : 'text-muted-foreground'
 
               return (
                 <tr key={row.id} className="border-b border-border/60 last:border-0">
-                  <td className={cn(td, 'text-xs text-muted-foreground')}>
-                    {formatDate(row.recorded_at)}
-                  </td>
+
+                  {/* Always */}
+                  <td className={cn(td,'text-xs text-muted-foreground')}>{formatDate(row.recorded_at)}</td>
                   <td className={td}>
                     <span className="text-foreground">{m?.opponent ?? '—'}</span>
-                    {m?.result && (
-                      <span className={cn('ml-2 text-xs', resultColor)}>{m.result}</span>
-                    )}
-                    {m?.yellow_card && <span className="ml-1 text-[10px]" title="Yellow card">🟨</span>}
-                    {m?.red_card    && <span className="ml-1 text-[10px]" title="Red card">🟥</span>}
+                    {m?.result && <span className={cn('ml-2 text-xs', resultColor)}>{m.result}</span>}
                   </td>
-                  {/* MIN: full 90 = foreground, partial = muted, 0 = dimmer muted */}
-                  <td className={cn(td, 'text-right', (m?.minutes ?? 0) >= 88 ? 'text-foreground' : (m?.minutes ?? 0) > 0 ? 'text-muted-foreground' : 'text-muted-foreground/50')}>
+                  <td className={cn(td,'text-right',
+                    (m?.minutes ?? 0) >= 88 ? 'text-foreground' :
+                    (m?.minutes ?? 0) > 0   ? 'text-muted-foreground' :
+                    'text-muted-foreground/50'
+                  )}>
                     {m?.minutes ?? 0}
                   </td>
-                  {/* G: scored = gain, 0 = muted */}
-                  <td className={cn(td, 'text-right', (m?.goals ?? 0) > 0 ? 'text-gain font-semibold' : 'text-muted-foreground')}>
-                    {m?.goals ?? 0}
+                  {/* Cards always primary — minute unavailable from FPL */}
+                  <td className={cn(td,'text-right', m?.yellow_card ? 'text-yellow-400 font-semibold' : 'text-muted-foreground/40')}>
+                    {m?.yellow_card ? '1' : '—'}
                   </td>
-                  <td className={cn(td, 'text-right', (m?.assists ?? 0) > 0 ? 'text-gain font-semibold' : 'text-muted-foreground')}>
-                    {m?.assists ?? 0}
+                  <td className={cn(td,'text-right', m?.red_card ? 'text-loss font-semibold' : 'text-muted-foreground/40')}>
+                    {m?.red_card ? '1' : '—'}
                   </td>
-                  {/* OG: own goal = loss red, 0 = muted */}
-                  <td className={cn(td, 'text-right', (m?.own_goals ?? 0) > 0 ? 'text-loss font-semibold' : 'text-muted-foreground')}>
-                    {(m?.own_goals ?? 0) > 0 ? m!.own_goals : '—'}
-                  </td>
-                  {/* CS: tick = gain, dash = muted */}
-                  <td className={cn(td, 'text-right', m?.clean_sheet ? 'text-gain font-semibold' : 'text-muted-foreground')}>
-                    {m?.clean_sheet ? '✓' : '—'}
-                  </td>
-                  {/* TKL/SV/CBI: 0 = muted, >0 = foreground */}
-                  <td className={cn(td, 'text-right', (m?.tackles ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
-                    {m?.tackles ?? 0}
-                  </td>
-                  <td className={cn(td, 'text-right', (m?.saves ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
-                    {m?.saves ?? 0}
-                  </td>
-                  <td className={cn(td, 'text-right', (m?.cbits ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
-                    {m?.cbits ?? 0}
-                  </td>
-                  <td className={cn(td, 'text-right text-xs', positive ? 'text-gain' : 'text-loss')}>
+
+                  {/* GK primary */}
+                  {pos === 'GK' && <>
+                    <td className={cn(td,'text-right', m?.clean_sheet ? 'text-gain font-semibold' : 'text-muted-foreground')}>
+                      {m?.clean_sheet ? '✓' : '—'}
+                    </td>
+                    <td className={cn(td,'text-right', (m?.saves ?? 0) > 0 ? 'text-gain' : 'text-muted-foreground')}>
+                      {m?.saves ?? 0}
+                    </td>
+                    <td className={cn(td,'text-right', (m?.goals_conceded ?? 0) > 0 ? 'text-loss' : 'text-muted-foreground')}>
+                      {m?.goals_conceded ?? 0}
+                    </td>
+                    <td className={cn(td,'text-right',
+                      penSavedDisplay(m) === 'n/a' ? 'text-muted-foreground/40' :
+                      Number(penSavedDisplay(m)) > 0 ? 'text-gain font-semibold' : 'text-muted-foreground'
+                    )}>
+                      {penSavedDisplay(m)}
+                    </td>
+                    <td className={cn(td,'text-right', (m?.xA ?? 0) > 0 ? 'text-gain' : 'text-muted-foreground')}>
+                      {fmt1(m?.xA ?? 0)}
+                    </td>
+                  </>}
+
+                  {/* DEF primary */}
+                  {pos === 'DEF' && <>
+                    <td className={cn(td,'text-right', (m?.goals ?? 0) > 0 ? 'text-gain font-semibold' : 'text-muted-foreground')}>
+                      {m?.goals ?? 0}
+                    </td>
+                    <td className={cn(td,'text-right', (m?.assists ?? 0) > 0 ? 'text-gain font-semibold' : 'text-muted-foreground')}>
+                      {m?.assists ?? 0}
+                    </td>
+                    <td className={cn(td,'text-right', m?.clean_sheet ? 'text-gain font-semibold' : 'text-muted-foreground')}>
+                      {m?.clean_sheet ? '✓' : '—'}
+                    </td>
+                    <td className={cn(td,'text-right', (m?.goals_conceded ?? 0) > 0 ? 'text-loss' : 'text-muted-foreground')}>
+                      {m?.goals_conceded ?? 0}
+                    </td>
+                    <td className={cn(td,'text-right', (m?.cbits ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {m?.cbits ?? 0}
+                    </td>
+                    <td className={cn(td,'text-right', (m?.tackles ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {m?.tackles ?? 0}
+                    </td>
+                    <td className={cn(td,'text-right', (m?.recoveries ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {m?.recoveries ?? 0}
+                    </td>
+                  </>}
+
+                  {/* DEF expanded */}
+                  {expanded && pos === 'DEF' && <>
+                    <td className={cn(td,'text-right', (m?.xG ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {fmt1(m?.xG ?? 0)}
+                    </td>
+                    <td className={cn(td,'text-right', (m?.xA ?? 0) > 0 ? 'text-gain' : 'text-muted-foreground')}>
+                      {fmt1(m?.xA ?? 0)}
+                    </td>
+                    <td className={cn(td,'text-right',
+                      penMissedDisplay(m) === 'n/a' ? 'text-muted-foreground/40' :
+                      Number(penMissedDisplay(m)) > 0 ? 'text-loss font-semibold' : 'text-muted-foreground'
+                    )}>
+                      {penMissedDisplay(m)}
+                    </td>
+                  </>}
+
+                  {/* FWD primary */}
+                  {pos === 'FWD' && <>
+                    <td className={cn(td,'text-right', (m?.goals ?? 0) > 0 ? 'text-gain font-semibold' : 'text-muted-foreground')}>
+                      {m?.goals ?? 0}
+                    </td>
+                    <td className={cn(td,'text-right', (m?.assists ?? 0) > 0 ? 'text-gain font-semibold' : 'text-muted-foreground')}>
+                      {m?.assists ?? 0}
+                    </td>
+                    <td className={cn(td,'text-right', (m?.xG ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {fmt1(m?.xG ?? 0)}
+                    </td>
+                    <td className={cn(td,'text-right', (m?.xA ?? 0) > 0 ? 'text-gain' : 'text-muted-foreground')}>
+                      {fmt1(m?.xA ?? 0)}
+                    </td>
+                    <td className={cn(td,'text-right',
+                      penMissedDisplay(m) === 'n/a' ? 'text-muted-foreground/40' :
+                      Number(penMissedDisplay(m)) > 0 ? 'text-loss font-semibold' : 'text-muted-foreground'
+                    )}>
+                      {penMissedDisplay(m)}
+                    </td>
+                  </>}
+
+                  {/* FWD expanded */}
+                  {expanded && pos === 'FWD' && <>
+                    <td className={cn(td,'text-right', m?.clean_sheet ? 'text-gain font-semibold' : 'text-muted-foreground')}>
+                      {m?.clean_sheet ? '✓' : '—'}
+                    </td>
+                    <td className={cn(td,'text-right', (m?.goals_conceded ?? 0) > 0 ? 'text-loss' : 'text-muted-foreground')}>
+                      {m?.goals_conceded ?? 0}
+                    </td>
+                    <td className={cn(td,'text-right', (m?.cbits ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {m?.cbits ?? 0}
+                    </td>
+                    <td className={cn(td,'text-right', (m?.recoveries ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {m?.recoveries ?? 0}
+                    </td>
+                  </>}
+
+                  {/* MID primary */}
+                  {pos === 'MID' && <>
+                    <td className={cn(td,'text-right', (m?.goals ?? 0) > 0 ? 'text-gain font-semibold' : 'text-muted-foreground')}>
+                      {m?.goals ?? 0}
+                    </td>
+                    <td className={cn(td,'text-right', (m?.assists ?? 0) > 0 ? 'text-gain font-semibold' : 'text-muted-foreground')}>
+                      {m?.assists ?? 0}
+                    </td>
+                    <td className={cn(td,'text-right', m?.clean_sheet ? 'text-gain font-semibold' : 'text-muted-foreground')}>
+                      {m?.clean_sheet ? '✓' : '—'}
+                    </td>
+                    <td className={cn(td,'text-right', (m?.goals_conceded ?? 0) > 0 ? 'text-loss' : 'text-muted-foreground')}>
+                      {m?.goals_conceded ?? 0}
+                    </td>
+                    <td className={cn(td,'text-right', (m?.tackles ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {m?.tackles ?? 0}
+                    </td>
+                    <td className={cn(td,'text-right',
+                      penMissedDisplay(m) === 'n/a' ? 'text-muted-foreground/40' :
+                      Number(penMissedDisplay(m)) > 0 ? 'text-loss font-semibold' : 'text-muted-foreground'
+                    )}>
+                      {penMissedDisplay(m)}
+                    </td>
+                    <td className={cn(td,'text-right', (m?.cbits ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {m?.cbits ?? 0}
+                    </td>
+                    <td className={cn(td,'text-right', (m?.recoveries ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {m?.recoveries ?? 0}
+                    </td>
+                    <td className={cn(td,'text-right', (m?.xG ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {fmt1(m?.xG ?? 0)}
+                    </td>
+                    <td className={cn(td,'text-right', (m?.xA ?? 0) > 0 ? 'text-gain' : 'text-muted-foreground')}>
+                      {fmt1(m?.xA ?? 0)}
+                    </td>
+                  </>}
+
+                  {/* MID expanded */}
+                  {expanded && pos === 'MID' && <>
+                    <td className={cn(td,'text-right', (m?.saves ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {m?.saves ?? 0}
+                    </td>
+                  </>}
+
+                  {/* GK expanded */}
+                  {expanded && pos === 'GK' && <>
+                    <td className={cn(td,'text-right', (m?.goals ?? 0) > 0 ? 'text-gain font-semibold' : 'text-muted-foreground')}>
+                      {m?.goals ?? 0}
+                    </td>
+                    <td className={cn(td,'text-right', (m?.assists ?? 0) > 0 ? 'text-gain font-semibold' : 'text-muted-foreground')}>
+                      {m?.assists ?? 0}
+                    </td>
+                    <td className={cn(td,'text-right', (m?.cbits ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {m?.cbits ?? 0}
+                    </td>
+                    <td className={cn(td,'text-right', (m?.recoveries ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                      {m?.recoveries ?? 0}
+                    </td>
+                    <td className={cn(td,'text-right', (m?.own_goals ?? 0) > 0 ? 'text-loss font-semibold' : 'text-muted-foreground')}>
+                      {(m?.own_goals ?? 0) > 0 ? m!.own_goals : '—'}
+                    </td>
+                  </>}
+
+                  {/* expand toggle spacer */}
+                  <td />
+
+                  <td className={cn(td,'text-right text-xs', positive ? 'text-gain' : 'text-loss')}>
                     {positive ? '+' : ''}{formatUSD(priceDelta)}
                   </td>
                 </tr>
@@ -142,9 +385,13 @@ export function PlayerStats({ playerId }: PlayerStatsProps) {
           </tbody>
         </table>
       </div>
-      {/* Key */}
+
       <p className="shrink-0 border-t border-border/40 px-3 py-1.5 font-mono text-[10px] text-muted-foreground/60">
-        CS clean sheet · OG own goal · TKL tackles · SV saves (GK) · CBI clearances/blocks/interceptions
+        YC yellow card · RC red card (minute unavailable from data source)
+        {pos === 'GK' && ' · CS clean sheet · GC goals conceded · SV saves · PS pen saved (n/a if no pen) · xA expected assists'}
+        {pos === 'DEF' && ' · CS clean sheet · GC goals conceded · CBI clearances/blocks/interceptions · TKL tackles · REC recoveries'}
+        {pos === 'FWD' && ' · xG expected goals · xA expected assists · PM pen missed (n/a if no pen)'}
+        {pos === 'MID' && ' · CS clean sheet · GC goals conceded · TKL tackles · PM pen missed (n/a if no pen) · CBI clearances/blocks/interceptions · REC recoveries · xG/xA expected goals/assists'}
       </p>
     </div>
   )

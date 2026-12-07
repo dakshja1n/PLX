@@ -132,7 +132,7 @@ export function PlayerDetail({ player, timeframe, onTimeframeChange, priceHistor
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          <PlayerStats playerId={player.id} />
+          <PlayerStats playerId={player.id} position={player.position} />
         </div>
       )}
     </section>
