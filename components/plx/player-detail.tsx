@@ -12,9 +12,10 @@ type PlayerDetailProps = {
   timeframe: Timeframe
   onTimeframeChange: (tf: Timeframe) => void
   priceHistory?: ChartPoint[]
+  globalPriceRange?: [number, number]
 }
 
-export function PlayerDetail({ player, timeframe, onTimeframeChange, priceHistory }: PlayerDetailProps) {
+export function PlayerDetail({ player, timeframe, onTimeframeChange, priceHistory, globalPriceRange }: PlayerDetailProps) {
   const [view, setView] = useState<'chart' | 'stats'>('chart')
   const pct = changePct(player)
   const pnl = player.price - player.open
@@ -127,7 +128,7 @@ export function PlayerDetail({ player, timeframe, onTimeframeChange, priceHistor
       {/* Content — chart or stats */}
       {view === 'chart' ? (
         <div className="flex min-h-0 flex-1 px-1 pt-1 pb-2">
-          <PriceChart data={data} />
+          <PriceChart data={data} globalDomain={globalPriceRange} />
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">

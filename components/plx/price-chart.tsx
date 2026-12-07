@@ -4,8 +4,9 @@ import { useMemo } from 'react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { type ChartPoint, formatUSD } from '@/lib/market-data'
 
-export function PriceChart({ data }: { data: ChartPoint[] }) {
+export function PriceChart({ data, globalDomain }: { data: ChartPoint[]; globalDomain?: [number, number] }) {
   const domain = useMemo<[number, number]>(() => {
+    if (globalDomain) return globalDomain
     const prices = data.map(d => d.price)
     const min = Math.min(...prices)
     const max = Math.max(...prices)
@@ -16,7 +17,7 @@ export function PriceChart({ data }: { data: ChartPoint[] }) {
     const range = max - min
     const pad = range * 0.1
     return [min - pad, max + pad]
-  }, [data])
+  }, [data, globalDomain])
 
   return (
     <div className="h-full min-h-0 w-full flex-1" role="img" aria-label="Player price history chart">

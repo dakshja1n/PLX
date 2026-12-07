@@ -61,76 +61,87 @@ export function PlayerStats({ playerId }: PlayerStatsProps) {
   }
 
   return (
-    <div className="min-h-0 flex-1 overflow-auto">
-      <table className="w-full text-left">
-        <thead className="sticky top-0 bg-card">
-          <tr className="border-b border-border font-mono text-[10px] tracking-widest text-muted-foreground">
-            <th scope="col" className={th}>DATE</th>
-            <th scope="col" className={th}>OPPONENT</th>
-            <th scope="col" className={cn(th, 'text-right')}>MIN</th>
-            <th scope="col" className={cn(th, 'text-right')}>G</th>
-            <th scope="col" className={cn(th, 'text-right')}>A</th>
-            <th scope="col" className={cn(th, 'text-right')}>SH</th>
-            <th scope="col" className={cn(th, 'text-right')}>CS</th>
-            <th scope="col" className={cn(th, 'text-right')}>TKL</th>
-            <th scope="col" className={cn(th, 'text-right')}>SV</th>
-            <th scope="col" className={cn(th, 'text-right')}>PRICE</th>
-          </tr>
-        </thead>
-        <tbody className="font-mono text-sm">
-          {rows.map((row) => {
-            const priceDelta = row.price_after - row.price_before
-            const positive   = priceDelta >= 0
-            const m          = row.match_data
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="min-h-0 flex-1 overflow-auto">
+        <table className="w-full text-left">
+          <thead className="sticky top-0 bg-card">
+            <tr className="border-b border-border font-mono text-[10px] tracking-widest text-muted-foreground">
+              <th scope="col" className={th}>DATE</th>
+              <th scope="col" className={th}>OPPONENT</th>
+              <th scope="col" className={cn(th, 'text-right')} title="Minutes played">MIN</th>
+              <th scope="col" className={cn(th, 'text-right')} title="Goals">G</th>
+              <th scope="col" className={cn(th, 'text-right')} title="Assists">A</th>
+              <th scope="col" className={cn(th, 'text-right')} title="Shots on target">SOT</th>
+              <th scope="col" className={cn(th, 'text-right')} title="Clean sheet">CS</th>
+              <th scope="col" className={cn(th, 'text-right')} title="Tackles (PL only)">TKL</th>
+              <th scope="col" className={cn(th, 'text-right')} title="Saves (GK only)">SV</th>
+              <th scope="col" className={cn(th, 'text-right')}>PRICE</th>
+            </tr>
+          </thead>
+          <tbody className="font-mono text-sm">
+            {rows.map((row) => {
+              const priceDelta = row.price_after - row.price_before
+              const positive   = priceDelta >= 0
+              const m          = row.match_data
 
-            const resultColor = m?.result?.endsWith('W')
-              ? 'text-gain'
-              : m?.result?.endsWith('L')
-              ? 'text-loss'
-              : 'text-muted-foreground'
+              const resultColor = m?.result?.endsWith('W')
+                ? 'text-gain'
+                : m?.result?.endsWith('L')
+                ? 'text-loss'
+                : 'text-muted-foreground'
 
-            return (
-              <tr key={row.id} className="border-b border-border/60 last:border-0">
-                <td className={cn(td, 'text-xs text-muted-foreground')}>
-                  {formatDate(row.recorded_at)}
-                </td>
-                <td className={td}>
-                  <span className="text-foreground">{m?.opponent ?? '—'}</span>
-                  {m?.result && (
-                    <span className={cn('ml-2 text-xs', resultColor)}>{m.result}</span>
-                  )}
-                  {m?.yellow_card && <span className="ml-1 text-[10px]" title="Yellow card">🟨</span>}
-                  {m?.red_card    && <span className="ml-1 text-[10px]" title="Red card">🟥</span>}
-                </td>
-                <td className={cn(td, 'text-right', (m?.minutes ?? 0) >= 88 ? 'text-foreground' : (m?.minutes ?? 0) > 0 ? 'text-muted-foreground' : 'text-muted-foreground/40')}>
-                  {m?.minutes ?? 0}
-                </td>
-                <td className={cn(td, 'text-right', (m?.goals ?? 0) > 0 ? 'text-gain' : 'text-muted-foreground/40')}>
-                  {m?.goals ?? 0}
-                </td>
-                <td className={cn(td, 'text-right', (m?.assists ?? 0) > 0 ? 'text-gain' : 'text-muted-foreground/40')}>
-                  {m?.assists ?? 0}
-                </td>
-                <td className={cn(td, 'text-right', (m?.shots_on_target ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground/40')}>
-                  {m?.shots_on_target ?? 0}
-                </td>
-                <td className={cn(td, 'text-right', m?.clean_sheet ? 'text-gain' : 'text-muted-foreground/40')}>
-                  {m?.clean_sheet ? '✓' : '—'}
-                </td>
-                <td className={cn(td, 'text-right', (m?.tackles ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground/40')}>
-                  {m?.tackles ?? 0}
-                </td>
-                <td className={cn(td, 'text-right', (m?.saves ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground/40')}>
-                  {m?.saves ?? 0}
-                </td>
-                <td className={cn(td, 'text-right text-xs', positive ? 'text-gain' : 'text-loss')}>
-                  {positive ? '+' : ''}{formatUSD(priceDelta)}
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+              return (
+                <tr key={row.id} className="border-b border-border/60 last:border-0">
+                  <td className={cn(td, 'text-xs text-muted-foreground')}>
+                    {formatDate(row.recorded_at)}
+                  </td>
+                  <td className={td}>
+                    <span className="text-foreground">{m?.opponent ?? '—'}</span>
+                    {m?.result && (
+                      <span className={cn('ml-2 text-xs', resultColor)}>{m.result}</span>
+                    )}
+                    {m?.yellow_card && <span className="ml-1 text-[10px]" title="Yellow card">🟨</span>}
+                    {m?.red_card    && <span className="ml-1 text-[10px]" title="Red card">🟥</span>}
+                  </td>
+                  {/* MIN: full 90 = foreground, partial = muted, 0 = dimmer muted */}
+                  <td className={cn(td, 'text-right', (m?.minutes ?? 0) >= 88 ? 'text-foreground' : (m?.minutes ?? 0) > 0 ? 'text-muted-foreground' : 'text-muted-foreground/50')}>
+                    {m?.minutes ?? 0}
+                  </td>
+                  {/* G/A: scored = gain green, 0 = muted (still readable) */}
+                  <td className={cn(td, 'text-right', (m?.goals ?? 0) > 0 ? 'text-gain font-semibold' : 'text-muted-foreground')}>
+                    {m?.goals ?? 0}
+                  </td>
+                  <td className={cn(td, 'text-right', (m?.assists ?? 0) > 0 ? 'text-gain font-semibold' : 'text-muted-foreground')}>
+                    {m?.assists ?? 0}
+                  </td>
+                  {/* SOT: >0 = foreground, 0 = muted */}
+                  <td className={cn(td, 'text-right', (m?.shots_on_target ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                    {m?.shots_on_target ?? 0}
+                  </td>
+                  {/* CS: tick = gain, dash = muted */}
+                  <td className={cn(td, 'text-right', m?.clean_sheet ? 'text-gain font-semibold' : 'text-muted-foreground')}>
+                    {m?.clean_sheet ? '✓' : '—'}
+                  </td>
+                  {/* TKL/SV: 0 = muted, >0 = foreground */}
+                  <td className={cn(td, 'text-right', (m?.tackles ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                    {m?.tackles ?? 0}
+                  </td>
+                  <td className={cn(td, 'text-right', (m?.saves ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
+                    {m?.saves ?? 0}
+                  </td>
+                  <td className={cn(td, 'text-right text-xs', positive ? 'text-gain' : 'text-loss')}>
+                    {positive ? '+' : ''}{formatUSD(priceDelta)}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      {/* Key */}
+      <p className="shrink-0 border-t border-border/40 px-3 py-1.5 font-mono text-[10px] text-muted-foreground/60">
+        SOT shots on target · CS clean sheet · TKL tackles (PL only) · SV saves (GK)
+      </p>
     </div>
   )
 }

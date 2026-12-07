@@ -285,6 +285,10 @@ export function TradingDesk() {
                 timeframe={timeframe}
                 onTimeframeChange={setTimeframe}
                 priceHistory={priceHistory}
+                globalPriceRange={players.length > 0 ? [
+                  Math.min(...players.map(p => p.price)) * 0.9,
+                  Math.max(...players.map(p => p.price)) * 1.1,
+                ] : undefined}
               />
             </div>
             <div className="flex h-full min-h-0 flex-col overflow-y-auto">
