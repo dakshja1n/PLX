@@ -35,7 +35,6 @@ const LEAGUES = [
   { slug: 'uefa.champions', weight: 1.5, id: 'UCL', useFpl: false },
   { slug: 'eng.league_cup', weight: 0.8, id: 'EFL', useFpl: false },
   { slug: 'eng.fa_cup',     weight: 0.8, id: 'FAC', useFpl: false },
-  { slug: 'uefa.nations',   weight: 0.6, id: 'UNL', useFpl: false },
 ]
 
 // Default dates: GW13 (Nov 27-30) + GW14 (Dec 1-6)
@@ -139,7 +138,9 @@ function computeDelta(espnStats, posAbbr, starter, subbedOut, subbedIn, subbedOu
 
   points *= mult
   const rawPoints = Math.round(points * 100) / 100
-  return { delta: (points / 10) * weight, rawPoints }
+  const rawDelta = (points / 10) * weight
+  const delta = Math.max(-0.05, Math.min(0.05, rawDelta))
+  return { delta, rawPoints }
 }
 
 // --- FPL bootstrap ---

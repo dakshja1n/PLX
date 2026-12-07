@@ -8,11 +8,10 @@ import { createClient } from '@supabase/supabase-js'
 
 // ESPN league slugs → competition weights
 const LEAGUES: Array<{ slug: string; weight: number; id: string; useFpl: boolean }> = [
-  { slug: 'eng.1',         weight: 1.2, id: 'PL',  useFpl: true  },
-  { slug: 'uefa.champions',weight: 1.5, id: 'UCL', useFpl: false },
-  { slug: 'eng.league_cup',weight: 0.8, id: 'EFL', useFpl: false },
-  { slug: 'eng.fa_cup',    weight: 0.8, id: 'FAC', useFpl: false },
-  { slug: 'uefa.nations',  weight: 0.6, id: 'UNL', useFpl: false },
+  { slug: 'eng.1',          weight: 1.2, id: 'PL',  useFpl: true  },
+  { slug: 'uefa.champions', weight: 1.5, id: 'UCL', useFpl: false },
+  { slug: 'eng.league_cup', weight: 0.8, id: 'EFL', useFpl: false },
+  { slug: 'eng.fa_cup',     weight: 0.8, id: 'FAC', useFpl: false },
 ]
 
 type PosBucket = 'GK' | 'DEF' | 'MID' | 'FWD'
@@ -170,7 +169,10 @@ export function computePerformanceDelta(
   points *= multiplier
 
   const rawPoints = Math.round(points * 100) / 100
-  return { delta: (points / 10) * competitionWeight, rawPoints }
+  // Cap per-match price delta at ±5% to prevent runaway compounding across fixtures
+  const rawDelta = (points / 10) * competitionWeight
+  const delta    = Math.max(-0.05, Math.min(0.05, rawDelta))
+  return { delta, rawPoints }
 }
 
 function normaliseName(name: string): string {
