@@ -1,11 +1,26 @@
 'use client'
 
 import { useState } from 'react'
+import Image from 'next/image'
 import { type ChartPoint, type Player, type Timeframe, TIMEFRAMES, changePct, formatPct, formatUSD } from '@/lib/market-data'
 import { cn } from '@/lib/utils'
 import { PriceChart } from './price-chart'
 import { PlayerStats } from './player-stats'
 import { StatusBadge } from './status-badge'
+
+const CLUB_FPL_CODE: Record<string, number> = {
+  'Arsenal': 3, 'Aston Villa': 7, 'Bournemouth': 91, 'Brentford': 94,
+  'Brighton': 36, 'Chelsea': 8, 'Coventry City': 9, 'Crystal Palace': 31,
+  'Everton': 11, 'Fulham': 54, 'Hull City': 88, 'Ipswich Town': 40,
+  'Leeds': 2, 'Liverpool': 14, 'Man City': 43, 'Man Utd': 1,
+  'Newcastle': 4, "Nott'm Forest": 17, 'Spurs': 6, 'Sunderland': 56,
+}
+
+function clubBadgeUrl(club: string): string | null {
+  const code = CLUB_FPL_CODE[club]
+  if (!code) return null
+  return `https://resources.premierleague.com/premierleague/badges/t${code}.png`
+}
 
 type PlayerDetailProps = {
   player: Player
@@ -34,17 +49,29 @@ export function PlayerDetail({ player, timeframe, onTimeframeChange, priceHistor
       {/* Header: name left, price right — price is the number that matters */}
       <div className="shrink-0 px-5 pt-4 pb-3 border-b border-border">
         <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0 pt-0.5">
-            <h2 id="player-name" className="text-base font-semibold text-foreground leading-tight">
-              {player.name}
-            </h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {player.club}
-              <span className="mx-1.5 text-border">·</span>
-              {player.position}
-              <span className="mx-1.5 text-border">·</span>
-              <span className="font-mono">{player.tickerName}</span>
-            </p>
+          <div className="flex items-start gap-3 min-w-0">
+            {clubBadgeUrl(player.club) && (
+              <Image
+                src={clubBadgeUrl(player.club)!}
+                alt={player.club}
+                width={40}
+                height={40}
+                className="shrink-0 object-contain"
+                unoptimized
+              />
+            )}
+            <div className="min-w-0 pt-0.5">
+              <h2 id="player-name" className="text-base font-semibold text-foreground leading-tight">
+                {player.name}
+              </h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {player.club}
+                <span className="mx-1.5 text-border">·</span>
+                {player.position}
+                <span className="mx-1.5 text-border">·</span>
+                <span className="font-mono">{player.tickerName}</span>
+              </p>
+            </div>
           </div>
 
           <div className="text-right shrink-0">
