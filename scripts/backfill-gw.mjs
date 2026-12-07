@@ -31,10 +31,7 @@ if (!SUPABASE_URL || !SERVICE_KEY) throw new Error('Missing Supabase credentials
 const sb = createClient(SUPABASE_URL, SERVICE_KEY)
 
 const LEAGUES = [
-  { slug: 'eng.1',          weight: 1.2, id: 'PL',  useFpl: true  },
-  { slug: 'uefa.champions', weight: 1.5, id: 'UCL', useFpl: false },
-  { slug: 'eng.league_cup', weight: 0.8, id: 'EFL', useFpl: false },
-  { slug: 'eng.fa_cup',     weight: 0.8, id: 'FAC', useFpl: false },
+  { slug: 'eng.1', weight: 1.2, id: 'PL', useFpl: true },
 ]
 
 // Default dates: GW13 (Nov 27-30) + GW14 (Dec 1-6)

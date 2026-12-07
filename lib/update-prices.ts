@@ -8,10 +8,7 @@ import { createClient } from '@supabase/supabase-js'
 
 // ESPN league slugs → competition weights
 const LEAGUES: Array<{ slug: string; weight: number; id: string; useFpl: boolean }> = [
-  { slug: 'eng.1',          weight: 1.2, id: 'PL',  useFpl: true  },
-  { slug: 'uefa.champions', weight: 1.5, id: 'UCL', useFpl: false },
-  { slug: 'eng.league_cup', weight: 0.8, id: 'EFL', useFpl: false },
-  { slug: 'eng.fa_cup',     weight: 0.8, id: 'FAC', useFpl: false },
+  { slug: 'eng.1', weight: 1.2, id: 'PL', useFpl: true },
 ]
 
 type PosBucket = 'GK' | 'DEF' | 'MID' | 'FWD'
