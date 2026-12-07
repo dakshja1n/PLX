@@ -55,7 +55,7 @@ let teamsPromise: Promise<FplTeam[]> | null = null
 async function getFplTeams(): Promise<FplTeam[]> {
   if (teamsCache) return teamsCache
   if (!teamsPromise) {
-    teamsPromise = fetch('https://fantasy.premierleague.com/api/bootstrap-static/')
+    teamsPromise = fetch('/api/fpl-teams')
       .then(r => r.json())
       .then((data: { teams: FplTeam[] }) => {
         teamsCache = data.teams
@@ -68,7 +68,7 @@ async function getFplTeams(): Promise<FplTeam[]> {
 async function getAllFixtures(): Promise<FplFixture[]> {
   if (allFixturesCache) return allFixturesCache
   if (!allFixturesPromise) {
-    allFixturesPromise = fetch('https://fantasy.premierleague.com/api/fixtures/')
+    allFixturesPromise = fetch('/api/fpl-fixtures')
       .then(r => r.json())
       .then((data: FplFixture[]) => {
         allFixturesCache = data
