@@ -37,28 +37,32 @@ type NextFixture = { opponent: string; isHome: boolean; difficulty: number } | n
 type FplTeam = { id: number; name: string; short_name: string }
 type FplFixture = { team_h: number; team_a: number; team_h_difficulty: number; team_a_difficulty: number; event: number | null; finished: boolean }
 
-let bootstrapCache: { teams: FplTeam[]; currentGw: number } | null = null
-let bootstrapPromise: Promise<{ teams: FplTeam[]; currentGw: number }> | null = null
-// All upcoming fixtures fetched once
+// Map DB club names → FPL team id (FPL 2026/27 season)
+const DB_CLUB_TO_FPL_ID: Record<string, number> = {
+  'Arsenal': 1, 'Aston Villa': 2, 'AFC Bournemouth': 3, 'Brentford': 4,
+  'Brighton & Hove Albion': 5, 'Chelsea': 6, 'Coventry City': 7, 'Crystal Palace': 8,
+  'Everton': 9, 'Fulham': 10, 'Hull City': 11, 'Ipswich Town': 12,
+  'Leeds United': 13, 'Liverpool': 14, 'Manchester City': 15, 'Manchester United': 16,
+  'Newcastle United': 17, "Nottingham Forest": 18, 'Tottenham Hotspur': 19, 'Sunderland': 20,
+}
+
 let allFixturesCache: FplFixture[] | null = null
 let allFixturesPromise: Promise<FplFixture[]> | null = null
 
-async function getBootstrap(): Promise<{ teams: FplTeam[]; currentGw: number }> {
-  if (bootstrapCache) return bootstrapCache
-  if (!bootstrapPromise) {
-    bootstrapPromise = fetch('https://fantasy.premierleague.com/api/bootstrap-static/')
+let teamsCache: FplTeam[] | null = null
+let teamsPromise: Promise<FplTeam[]> | null = null
+
+async function getFplTeams(): Promise<FplTeam[]> {
+  if (teamsCache) return teamsCache
+  if (!teamsPromise) {
+    teamsPromise = fetch('https://fantasy.premierleague.com/api/bootstrap-static/')
       .then(r => r.json())
-      .then((data: { teams: FplTeam[]; events: { id: number; is_current: boolean; is_next: boolean; finished: boolean }[] }) => {
-        // Pick current GW, or next GW, or first unfinished, or GW 1
-        const current = data.events.find(e => e.is_current)
-        const next = data.events.find(e => e.is_next)
-        const firstUnfinished = data.events.find(e => !e.finished)
-        const gw = (current ?? next ?? firstUnfinished ?? data.events[0]).id
-        bootstrapCache = { teams: data.teams, currentGw: gw }
-        return bootstrapCache!
+      .then((data: { teams: FplTeam[] }) => {
+        teamsCache = data.teams
+        return data.teams
       })
   }
-  return bootstrapPromise
+  return teamsPromise
 }
 
 async function getAllFixtures(): Promise<FplFixture[]> {
@@ -117,19 +121,16 @@ export function PlayerDetail({
       return
     }
     setNextFixtures([])
-    Promise.all([getBootstrap(), getAllFixtures()]).then(([{ teams }, allFixtures]) => {
-      const fplTeam = teams.find(t =>
-        club.toLowerCase().includes(t.short_name.toLowerCase()) ||
-        t.name.toLowerCase().includes(club.toLowerCase())
-      )
-      if (!fplTeam) { fixtureCache.current.set(club, []); return }
+    Promise.all([getFplTeams(), getAllFixtures()]).then(([teams, allFixtures]) => {
+      const fplId = DB_CLUB_TO_FPL_ID[player.club]
+      if (!fplId) { fixtureCache.current.set(club, []); return }
       // Get next 3 upcoming fixtures for this team sorted by event number
       const upcoming = allFixtures
-        .filter(f => !f.finished && f.event !== null && (f.team_h === fplTeam.id || f.team_a === fplTeam.id))
+        .filter(f => !f.finished && f.event !== null && (f.team_h === fplId || f.team_a === fplId))
         .sort((a, b) => (a.event ?? 0) - (b.event ?? 0))
         .slice(0, 3)
       const result: NextFixture[] = upcoming.map(fix => {
-        const isHome = fix.team_h === fplTeam.id
+        const isHome = fix.team_h === fplId
         const oppId = isHome ? fix.team_a : fix.team_h
         const opp = teams.find(t => t.id === oppId)
         const difficulty = isHome ? fix.team_h_difficulty : fix.team_a_difficulty

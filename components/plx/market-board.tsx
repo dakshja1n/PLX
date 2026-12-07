@@ -280,7 +280,7 @@ export function MarketBoard({ players, selectedId, onSelect, heldPlayerIds }: Ma
         <table className="w-full text-left">
           <thead className="sticky top-0 bg-card">
             <tr className="border-b border-border font-mono text-xs tracking-wider whitespace-nowrap text-muted-foreground">
-              <th scope="col" className="w-4 py-2 pl-1.5 pr-0" aria-hidden="true" />
+              <th scope="col" className="w-6 py-2 pl-2 pr-0" aria-hidden="true" />
               <th scope="col" className="py-2 pr-2 font-medium">
                 <button type="button" onClick={() => toggleSort('name')} className="hover:text-foreground">
                   PLAYER <SortIcon k="name" />
@@ -317,7 +317,7 @@ export function MarketBoard({ players, selectedId, onSelect, heldPlayerIds }: Ma
                     selected && 'bg-accent shadow-[inset_2px_0_0_0_var(--gain)]',
                   )}
                 >
-                  <td className="w-4 py-2 pl-1.5 pr-0">
+                  <td className="w-6 py-2 pl-2 pr-0">
                     <button
                       type="button"
                       aria-label={watchlist.has(p.id) ? 'Remove from watchlist' : 'Add to watchlist'}
@@ -327,7 +327,7 @@ export function MarketBoard({ players, selectedId, onSelect, heldPlayerIds }: Ma
                       <Star className={cn('size-3.5', watchlist.has(p.id) && 'fill-amber-400 text-amber-400')} />
                     </button>
                   </td>
-                  <td className="max-w-0 w-full py-2 pr-1 pl-0.5">
+                  <td className="max-w-0 w-full py-2 pr-1 pl-1">
                     <button
                       type="button"
                       aria-pressed={selected}
