@@ -93,6 +93,7 @@ export function TradingDesk() {
   const [displayName, setDisplayName] = useState<string>('Trader')
   const [loading, setLoading] = useState(true)
   const [priceHistoryCache, setPriceHistoryCache] = useState<Map<string, ChartPoint[]>>(new Map())
+  const [compareId, setCompareId] = useState<string | null>(null)
   const fetchingHistory = useRef<Set<string>>(new Set())
 
   const loadPriceHistory = useCallback(async (playerId: string, tf: string) => {
@@ -125,7 +126,7 @@ export function TradingDesk() {
         fetchHoldings(uid),
         fetchTrades(uid),
         fetchShortPositions(uid),
-        fetchNetWorthHistory(uid, 30),
+        fetchNetWorthHistory(uid, 365),
       ])
       if (dbPlayers && dbPlayers.length > 0) {
         const mapped = dbPlayers.map(dbPlayerToPlayer)
@@ -177,6 +178,11 @@ export function TradingDesk() {
     if (selectedId) loadPriceHistory(selectedId, timeframe)
   }, [selectedId, timeframe, loadPriceHistory])
 
+  // Load compare player history when compare selection or timeframe changes
+  useEffect(() => {
+    if (compareId) loadPriceHistory(compareId, timeframe)
+  }, [compareId, timeframe, loadPriceHistory])
+
   const player = players.find((p) => p.id === selectedId) ?? players[0]
   const ownedShares = holdings.find((h) => h.playerId === player?.id)?.shares ?? 0
 
@@ -188,6 +194,8 @@ export function TradingDesk() {
     holdingsValue += p.price * h.shares
     pnl24h += (p.price - p.open) * h.shares
   }
+
+  const heldPlayerIds = new Set(holdings.map(h => h.playerId))
 
   const selectPlayer = (id: string) => {
     setSelectedId(id)
@@ -256,6 +264,8 @@ export function TradingDesk() {
 
   // Use flat line at current price when no real history exists yet
   const priceHistory = priceHistoryCache.get(`${player.id}:${timeframe}`) ?? undefined
+  const comparePlayer = compareId ? players.find(p => p.id === compareId) : undefined
+  const comparePriceHistory = compareId ? priceHistoryCache.get(`${compareId}:${timeframe}`) : undefined
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-background font-sans text-foreground">
@@ -283,7 +293,7 @@ export function TradingDesk() {
           <div className="grid h-full min-h-0 grid-cols-[minmax(330px,1fr)_minmax(0,2fr)_minmax(260px,1fr)] gap-4 overflow-hidden p-4">
             <h1 className="sr-only">PlX spot trading desk</h1>
             <div className="flex h-full min-h-0 flex-col overflow-hidden">
-              <MarketBoard players={players} selectedId={player.id} onSelect={selectPlayer} />
+              <MarketBoard players={players} selectedId={player.id} onSelect={selectPlayer} heldPlayerIds={heldPlayerIds} />
             </div>
             <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
               <PlayerDetail
@@ -291,10 +301,14 @@ export function TradingDesk() {
                 timeframe={timeframe}
                 onTimeframeChange={setTimeframe}
                 priceHistory={priceHistory}
-                globalPriceRange={players.length > 0 ? [
+                globalPriceRange={comparePlayer ? undefined : players.length > 0 ? [
                   Math.min(...players.map(p => p.price)) * 0.9,
                   Math.max(...players.map(p => p.price)) * 1.1,
                 ] : undefined}
+                allPlayers={players}
+                comparePlayer={comparePlayer}
+                comparePriceHistory={comparePriceHistory}
+                onCompareSelect={(id) => { setCompareId(id) }}
               />
             </div>
             <div className="flex h-full min-h-0 flex-col overflow-y-auto">

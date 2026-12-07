@@ -1,15 +1,32 @@
 'use client'
 
 import { useMemo } from 'react'
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, ComposedChart, CartesianGrid, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { type ChartPoint, formatUSD } from '@/lib/market-data'
 
-export function PriceChart({ data, globalDomain }: { data: ChartPoint[]; globalDomain?: [number, number] }) {
+type PriceChartProps = {
+  data: ChartPoint[]
+  globalDomain?: [number, number]
+  compareData?: ChartPoint[]
+  compareLabel?: string
+}
+
+export function PriceChart({ data, globalDomain, compareData, compareLabel }: PriceChartProps) {
+  const merged = useMemo(() => {
+    if (!compareData || compareData.length === 0) return data.map(p => ({ ...p, compare: undefined as number | undefined }))
+    return data.map(p => ({
+      label: p.label,
+      price: p.price,
+      compare: compareData.find(c => c.label === p.label)?.price ?? undefined,
+    }))
+  }, [data, compareData])
+
   const domain = useMemo<[number, number]>(() => {
     if (globalDomain) return globalDomain
     const prices = data.map(d => d.price)
-    const min = Math.min(...prices)
-    const max = Math.max(...prices)
+    const all = compareData ? [...prices, ...compareData.map(d => d.price)] : prices
+    const min = Math.min(...all)
+    const max = Math.max(...all)
     if (min === max) {
       const pad = min * 0.02 || 1
       return [min - pad, max + pad]
@@ -17,12 +34,12 @@ export function PriceChart({ data, globalDomain }: { data: ChartPoint[]; globalD
     const range = max - min
     const pad = range * 0.1
     return [min - pad, max + pad]
-  }, [data, globalDomain])
+  }, [data, compareData, globalDomain])
 
   return (
     <div className="h-full min-h-0 w-full flex-1" role="img" aria-label="Player price history chart">
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+        <ComposedChart data={merged} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           <defs>
             <linearGradient id="priceFill" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#22c55e" stopOpacity={0.28} />
@@ -58,8 +75,10 @@ export function PriceChart({ data, globalDomain }: { data: ChartPoint[]; globalD
               fontSize: 12,
             }}
             labelStyle={{ color: '#8391a7' }}
-            itemStyle={{ color: '#22c55e' }}
-            formatter={(value) => [formatUSD(Number(value)), 'Price']}
+            formatter={(value, name) => {
+              const label = name === 'compare' ? (compareLabel ?? 'Compare') : 'Price'
+              return [formatUSD(Number(value)), label]
+            }}
           />
           <Area
             type="monotone"
@@ -70,8 +89,21 @@ export function PriceChart({ data, globalDomain }: { data: ChartPoint[]; globalD
             dot={false}
             activeDot={{ r: 4, fill: '#22c55e', stroke: '#090d16', strokeWidth: 2 }}
             isAnimationActive={false}
+            connectNulls={false}
           />
-        </AreaChart>
+          {compareData && compareData.length > 0 && (
+            <Line
+              type="monotone"
+              dataKey="compare"
+              stroke="#f59e0b"
+              strokeWidth={2}
+              dot={false}
+              activeDot={{ r: 4, fill: '#f59e0b', stroke: '#090d16', strokeWidth: 2 }}
+              isAnimationActive={false}
+              connectNulls={false}
+            />
+          )}
+        </ComposedChart>
       </ResponsiveContainer>
     </div>
   )

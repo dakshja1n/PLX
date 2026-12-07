@@ -1,7 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import Image from 'next/image'
+import { GitCompare, X } from 'lucide-react'
 import { type ChartPoint, type Player, type Timeframe, TIMEFRAMES, changePct, formatPct, formatUSD } from '@/lib/market-data'
 import { cn } from '@/lib/utils'
 import { PriceChart } from './price-chart'
@@ -36,10 +37,21 @@ type PlayerDetailProps = {
   onTimeframeChange: (tf: Timeframe) => void
   priceHistory?: ChartPoint[]
   globalPriceRange?: [number, number]
+  allPlayers?: Player[]
+  comparePlayer?: Player
+  comparePriceHistory?: ChartPoint[]
+  onCompareSelect?: (id: string | null) => void
 }
 
-export function PlayerDetail({ player, timeframe, onTimeframeChange, priceHistory, globalPriceRange }: PlayerDetailProps) {
+export function PlayerDetail({
+  player, timeframe, onTimeframeChange, priceHistory, globalPriceRange,
+  allPlayers, comparePlayer, comparePriceHistory, onCompareSelect,
+}: PlayerDetailProps) {
   const [view, setView] = useState<'chart' | 'stats'>('chart')
+  const [compareOpen, setCompareOpen] = useState(false)
+  const [compareQuery, setCompareQuery] = useState('')
+  const searchRef = useRef<HTMLDivElement>(null)
+
   const pct = changePct(player)
   const pnl = player.price - player.open
   const today = new Date()
@@ -51,10 +63,29 @@ export function PlayerDetail({ player, timeframe, onTimeframeChange, priceHistor
   ]
   const data: ChartPoint[] = priceHistory && priceHistory.length >= 2 ? priceHistory : flatLine
 
+  // Click-outside to close compare dropdown
+  useEffect(() => {
+    if (!compareOpen) return
+    const handler = (e: MouseEvent) => {
+      if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
+        setCompareOpen(false)
+        setCompareQuery('')
+      }
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [compareOpen])
+
+  const compareResults = compareOpen && compareQuery.trim()
+    ? (allPlayers ?? [])
+        .filter(p => p.id !== player.id && p.name.toLowerCase().includes(compareQuery.toLowerCase()))
+        .slice(0, 8)
+    : []
+
   return (
     <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-card" aria-labelledby="player-name">
 
-      {/* Header: name left, price right — price is the number that matters */}
+      {/* Header */}
       <div className="shrink-0 px-5 pt-4 pb-3 border-b border-border">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-start gap-3 min-w-0">
@@ -96,7 +127,6 @@ export function PlayerDetail({ player, timeframe, onTimeframeChange, priceHistor
           </div>
         </div>
 
-        {/* Stats as a plain inline row — no boxes */}
         <dl className="mt-3 flex items-center gap-5 font-mono text-sm">
           <div>
             <dt className="text-[11px] tracking-widest text-muted-foreground">MKT VALUE</dt>
@@ -117,7 +147,7 @@ export function PlayerDetail({ player, timeframe, onTimeframeChange, priceHistor
 
       {/* Chart / Stats tab switcher */}
       <div className="flex shrink-0 items-center justify-between border-b border-border px-4" role="tablist" aria-label="Player view">
-        <div className="flex">
+        <div className="flex items-center gap-2">
           {(['chart', 'stats'] as const).map((v) => (
             <button
               key={v}
@@ -135,6 +165,75 @@ export function PlayerDetail({ player, timeframe, onTimeframeChange, priceHistor
               {v}
             </button>
           ))}
+
+          {/* Compare controls — only on chart tab */}
+          {view === 'chart' && onCompareSelect && (
+            <div className="relative" ref={searchRef}>
+              {comparePlayer ? (
+                <span className="inline-flex items-center gap-1 rounded-sm border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 font-mono text-xs text-amber-400">
+                  vs {comparePlayer.tickerName}
+                  <button
+                    type="button"
+                    onClick={() => { onCompareSelect(null); setCompareOpen(false); setCompareQuery('') }}
+                    className="ml-0.5 hover:text-amber-200 focus-visible:outline-none"
+                    aria-label="Remove compare"
+                  >
+                    <X className="size-3" />
+                  </button>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setCompareOpen(o => !o)}
+                  className={cn(
+                    'flex items-center gap-1 rounded-sm border px-2 py-0.5 font-mono text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    compareOpen
+                      ? 'border-gain/40 bg-gain/10 text-gain'
+                      : 'border-border text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  <GitCompare className="size-3" />
+                  Compare
+                </button>
+              )}
+
+              {/* Search dropdown */}
+              {compareOpen && !comparePlayer && (
+                <div className="absolute left-0 top-full z-50 mt-1 w-64 rounded-md border border-border bg-card shadow-lg">
+                  <div className="p-2 border-b border-border">
+                    <input
+                      autoFocus
+                      type="search"
+                      value={compareQuery}
+                      onChange={e => setCompareQuery(e.target.value)}
+                      placeholder="Search player…"
+                      className="h-7 w-full rounded border border-input bg-background px-2 font-mono text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    />
+                  </div>
+                  {compareResults.length > 0 ? (
+                    <ul className="max-h-48 overflow-y-auto py-1">
+                      {compareResults.map(p => (
+                        <li key={p.id}>
+                          <button
+                            type="button"
+                            onClick={() => { onCompareSelect(p.id); setCompareOpen(false); setCompareQuery('') }}
+                            className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left hover:bg-accent focus-visible:outline-none"
+                          >
+                            <span className="font-sans text-sm text-foreground truncate">{p.name}</span>
+                            <span className="shrink-0 font-mono text-xs text-muted-foreground">{p.tickerName}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : compareQuery.trim() ? (
+                    <p className="px-3 py-2 font-mono text-xs text-muted-foreground">No players found.</p>
+                  ) : (
+                    <p className="px-3 py-2 font-mono text-xs text-muted-foreground">Start typing a name…</p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Timeframe selector — only visible on chart tab */}
@@ -163,7 +262,12 @@ export function PlayerDetail({ player, timeframe, onTimeframeChange, priceHistor
       {/* Content — chart or stats */}
       {view === 'chart' ? (
         <div className="flex min-h-0 flex-1 px-1 pt-1 pb-2">
-          <PriceChart data={data} globalDomain={globalPriceRange} />
+          <PriceChart
+            data={data}
+            globalDomain={comparePlayer ? undefined : globalPriceRange}
+            compareData={comparePriceHistory}
+            compareLabel={comparePlayer?.tickerName}
+          />
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">

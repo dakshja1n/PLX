@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { Search, ChevronDown, ArrowUpDown } from 'lucide-react'
-import { type Player, changePct, formatNumber, formatPct } from '@/lib/market-data'
+import { type Player, type PlayerStatus, changePct, formatNumber, formatPct } from '@/lib/market-data'
 import { cn } from '@/lib/utils'
 import { StatusBadge } from './status-badge'
 
@@ -10,20 +10,35 @@ type MarketBoardProps = {
   players: Player[]
   selectedId: string
   onSelect: (id: string) => void
+  heldPlayerIds?: Set<string>
 }
 
 const POSITIONS = ['All', 'GK', 'DEF', 'MID', 'FWD'] as const
 type PositionFilter = typeof POSITIONS[number]
 type SortKey = 'price' | 'change' | 'name'
 type FlashDir = 'up' | 'down'
+type PriceRange = 'All' | '<$5' | '$5-15' | '$15+'
+type StatusFilter = 'All' | PlayerStatus
 
-export function MarketBoard({ players, selectedId, onSelect }: MarketBoardProps) {
-  const [query, setQuery]       = useState('')
-  const [position, setPosition] = useState<PositionFilter>('All')
-  const [club, setClub]         = useState('All')
-  const [sortKey, setSortKey]   = useState<SortKey>('price')
-  const [sortAsc, setSortAsc]   = useState(false)
-  const [clubOpen, setClubOpen] = useState(false)
+const PRICE_RANGES: PriceRange[] = ['All', '<$5', '$5-15', '$15+']
+const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
+  { value: 'All', label: 'All Status' },
+  { value: 'active', label: 'Active' },
+  { value: 'injured', label: 'Injured' },
+  { value: 'suspended', label: 'Suspended' },
+]
+
+export function MarketBoard({ players, selectedId, onSelect, heldPlayerIds }: MarketBoardProps) {
+  const [query, setQuery]           = useState('')
+  const [position, setPosition]     = useState<PositionFilter>('All')
+  const [club, setClub]             = useState('All')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('All')
+  const [priceRange, setPriceRange] = useState<PriceRange>('All')
+  const [ownedOnly, setOwnedOnly]   = useState(false)
+  const [sortKey, setSortKey]       = useState<SortKey>('price')
+  const [sortAsc, setSortAsc]       = useState(false)
+  const [clubOpen, setClubOpen]     = useState(false)
+  const [statusOpen, setStatusOpen] = useState(false)
   const [flashMap, setFlashMap] = useState<Map<string, FlashDir>>(new Map())
   const prevPrices = useRef<Map<string, number>>(new Map())
   const flashTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
@@ -72,6 +87,11 @@ export function MarketBoard({ players, selectedId, onSelect }: MarketBoardProps)
       if (q && !p.name.toLowerCase().includes(q) && !p.club.toLowerCase().includes(q) && !p.tickerName.toLowerCase().includes(q)) return false
       if (position !== 'All' && p.position !== position) return false
       if (club !== 'All' && p.club !== club) return false
+      if (statusFilter !== 'All' && p.status !== statusFilter) return false
+      if (ownedOnly && heldPlayerIds && !heldPlayerIds.has(p.id)) return false
+      if (priceRange === '<$5'   && p.price >= 5)               return false
+      if (priceRange === '$5-15' && (p.price < 5 || p.price > 15)) return false
+      if (priceRange === '$15+'  && p.price <= 15)              return false
       return true
     })
     list = [...list].sort((a, b) => {
@@ -82,7 +102,7 @@ export function MarketBoard({ players, selectedId, onSelect }: MarketBoardProps)
       return sortAsc ? diff : -diff
     })
     return list
-  }, [players, query, position, club, sortKey, sortAsc])
+  }, [players, query, position, club, statusFilter, priceRange, ownedOnly, heldPlayerIds, sortKey, sortAsc])
 
   const toggleSort = (key: SortKey) => {
     if (sortKey === key) setSortAsc(a => !a)
@@ -118,7 +138,7 @@ export function MarketBoard({ players, selectedId, onSelect }: MarketBoardProps)
         </div>
       </div>
 
-      {/* Filters */}
+      {/* Filters row 1: position + owned + club + status */}
       <div className="flex gap-2 border-b border-border px-3 py-2">
         {/* Position pills */}
         <div className="flex gap-1">
@@ -139,34 +159,105 @@ export function MarketBoard({ players, selectedId, onSelect }: MarketBoardProps)
           ))}
         </div>
 
-        {/* Club dropdown */}
-        <div className="relative ml-auto">
+        {/* Owned toggle */}
+        {heldPlayerIds && heldPlayerIds.size > 0 && (
           <button
             type="button"
-            onClick={() => setClubOpen(o => !o)}
-            className="flex h-7 items-center gap-1 rounded-sm border border-border bg-secondary px-2 font-mono text-xs text-muted-foreground hover:text-foreground"
+            onClick={() => setOwnedOnly(o => !o)}
+            className={cn(
+              'rounded-sm px-2 py-1 font-mono text-xs font-semibold transition-colors',
+              ownedOnly
+                ? 'bg-gain/20 text-gain'
+                : 'bg-secondary text-muted-foreground hover:text-foreground',
+            )}
           >
-            <span className="max-w-[80px] truncate">{club === 'All' ? 'All Clubs' : club}</span>
-            <ChevronDown className="size-3 shrink-0" />
+            Owned
           </button>
-          {clubOpen && (
-            <div className="absolute right-0 top-full z-50 mt-1 max-h-56 w-48 overflow-y-auto rounded-md border border-border bg-card shadow-lg">
-              {clubs.map(c => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => { setClub(c); setClubOpen(false) }}
-                  className={cn(
-                    'block w-full px-3 py-1.5 text-left font-mono text-[13px] hover:bg-accent',
-                    club === c ? 'text-foreground font-semibold' : 'text-muted-foreground',
-                  )}
-                >
-                  {c}
-                </button>
-              ))}
-            </div>
-          )}
+        )}
+
+        <div className="ml-auto flex gap-1.5">
+          {/* Club dropdown */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => { setClubOpen(o => !o); setStatusOpen(false) }}
+              className="flex h-7 items-center gap-1 rounded-sm border border-border bg-secondary px-2 font-mono text-xs text-muted-foreground hover:text-foreground"
+            >
+              <span className="max-w-[72px] truncate">{club === 'All' ? 'All Clubs' : club}</span>
+              <ChevronDown className="size-3 shrink-0" />
+            </button>
+            {clubOpen && (
+              <div className="absolute right-0 top-full z-50 mt-1 max-h-56 w-48 overflow-y-auto rounded-md border border-border bg-card shadow-lg">
+                {clubs.map(c => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => { setClub(c); setClubOpen(false) }}
+                    className={cn(
+                      'block w-full px-3 py-1.5 text-left font-mono text-[13px] hover:bg-accent',
+                      club === c ? 'text-foreground font-semibold' : 'text-muted-foreground',
+                    )}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Status dropdown */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => { setStatusOpen(o => !o); setClubOpen(false) }}
+              className={cn(
+                'flex h-7 items-center gap-1 rounded-sm border px-2 font-mono text-xs transition-colors',
+                statusFilter !== 'All'
+                  ? 'border-gain/40 bg-gain/10 text-gain'
+                  : 'border-border bg-secondary text-muted-foreground hover:text-foreground',
+              )}
+            >
+              <span>{statusFilter === 'All' ? 'Status' : statusFilter.charAt(0).toUpperCase() + statusFilter.slice(1)}</span>
+              <ChevronDown className="size-3 shrink-0" />
+            </button>
+            {statusOpen && (
+              <div className="absolute right-0 top-full z-50 mt-1 w-36 overflow-hidden rounded-md border border-border bg-card shadow-lg">
+                {STATUS_OPTIONS.map(opt => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => { setStatusFilter(opt.value); setStatusOpen(false) }}
+                    className={cn(
+                      'block w-full px-3 py-1.5 text-left font-mono text-[13px] hover:bg-accent',
+                      statusFilter === opt.value ? 'text-foreground font-semibold' : 'text-muted-foreground',
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
+      </div>
+
+      {/* Filters row 2: price range */}
+      <div className="flex gap-1 border-b border-border px-3 py-1.5">
+        {PRICE_RANGES.map(range => (
+          <button
+            key={range}
+            type="button"
+            onClick={() => setPriceRange(range)}
+            className={cn(
+              'rounded-sm px-2 py-0.5 font-mono text-xs font-semibold transition-colors',
+              priceRange === range
+                ? 'bg-foreground text-background'
+                : 'bg-secondary text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {range}
+          </button>
+        ))}
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">

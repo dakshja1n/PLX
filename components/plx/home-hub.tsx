@@ -1,12 +1,22 @@
 'use client'
 
+import { useState, useMemo } from 'react'
 import { ArrowUpRight } from 'lucide-react'
-import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { type ChartPoint, type Holding, type Player, type ShortPosition, type Trade, formatPct, formatUSD } from '@/lib/market-data'
 import { cn } from '@/lib/utils'
 import { MODES, type ModeId } from './modes'
 import { MoversPanel } from './movers-panel'
 import { PortfolioPanel } from './portfolio-panel'
+import { PriceChart } from './price-chart'
+
+type NwTimeframe = '7D' | '1M' | '3M' | '1Y' | 'ALL'
+const NW_TIMEFRAMES: { id: NwTimeframe; label: string; limit: number }[] = [
+  { id: '7D',  label: '7D',  limit: 7 },
+  { id: '1M',  label: '1M',  limit: 30 },
+  { id: '3M',  label: '3M',  limit: 90 },
+  { id: '1Y',  label: '1Y',  limit: 365 },
+  { id: 'ALL', label: 'ALL', limit: Infinity },
+]
 
 type HomeHubProps = {
   players: Player[]
@@ -25,10 +35,27 @@ type HomeHubProps = {
 }
 
 export function HomeHub({ players, holdings, trades, shortPositions, cash, holdingsValue, pnl24h, displayName, netWorthHistory, onModeChange, onQuickSell, onQuickCover, onSelectPlayer }: HomeHubProps) {
+  const [nwTimeframe, setNwTimeframe] = useState<NwTimeframe>('1M')
   const netWorth = cash + holdingsValue
   const pnlPct = holdingsValue - pnl24h > 0 ? (pnl24h / (holdingsValue - pnl24h)) * 100 : 0
   const pnlPositive = pnl24h >= 0
   const gameModes = MODES.filter((m) => m.id !== 'home')
+
+  const realisedPnl = useMemo(() => trades
+    .filter(t => t.status === 'FILLED')
+    .reduce((sum, t) => {
+      if (t.side === 'SELL')  return sum + t.price * t.shares - t.fee
+      if (t.side === 'BUY')   return sum - (t.price * t.shares / t.leverage + t.fee)
+      if (t.side === 'COVER') return sum + t.price * t.shares - t.fee
+      if (t.side === 'SHORT') return sum - (t.price * t.shares + t.fee)
+      return sum
+    }, 0), [trades])
+
+  const nwLimit = NW_TIMEFRAMES.find(t => t.id === nwTimeframe)?.limit ?? 30
+  const nwSlice = useMemo(
+    () => nwLimit === Infinity ? netWorthHistory : netWorthHistory.slice(-nwLimit),
+    [netWorthHistory, nwLimit],
+  )
 
   return (
     <div className="flex h-full min-h-0 overflow-hidden">
@@ -63,30 +90,37 @@ export function HomeHub({ players, holdings, trades, shortPositions, cash, holdi
                 <dt className="text-xs tracking-widest text-muted-foreground mb-1">POSITIONS</dt>
                 <dd className="text-lg font-medium text-foreground tabular-nums">{holdings.length + shortPositions.length}</dd>
               </div>
+              <div className="text-right">
+                <dt className="text-xs tracking-widest text-muted-foreground mb-1">REALISED P&amp;L</dt>
+                <dd className={cn('text-lg font-medium tabular-nums', realisedPnl >= 0 ? 'text-gain' : 'text-loss')}>
+                  {realisedPnl >= 0 ? '+' : ''}{formatUSD(realisedPnl)}
+                </dd>
+              </div>
             </dl>
           </div>
 
-          {netWorthHistory.length >= 2 && (
-            <div className="mt-4 h-14">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={netWorthHistory} margin={{ top: 2, right: 0, bottom: 0, left: 0 }}>
-                  <defs>
-                    <linearGradient id="nwFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#22c55e" stopOpacity={0.12} />
-                      <stop offset="100%" stopColor="#22c55e" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <XAxis dataKey="label" hide />
-                  <YAxis domain={['dataMin - 100', 'dataMax + 100']} hide />
-                  <Tooltip
-                    contentStyle={{ background: '#0c1120', border: '1px solid #1a2235', borderRadius: 2, fontFamily: 'var(--font-geist-mono)', fontSize: 11 }}
-                    labelStyle={{ color: '#6b7a94' }}
-                    itemStyle={{ color: '#22c55e' }}
-                    formatter={(v) => [formatUSD(Number(v)), 'Net worth']}
-                  />
-                  <Area type="monotone" dataKey="price" stroke="#22c55e" strokeWidth={1.5} fill="url(#nwFill)" dot={false} isAnimationActive={false} />
-                </AreaChart>
-              </ResponsiveContainer>
+          {/* Net worth chart */}
+          {nwSlice.length >= 2 && (
+            <div className="mt-4">
+              <div className="flex justify-end mb-1.5 gap-0.5">
+                {NW_TIMEFRAMES.map(({ id, label }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setNwTimeframe(id)}
+                    aria-pressed={nwTimeframe === id}
+                    className={cn(
+                      'rounded-sm px-2 py-0.5 font-mono text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      nwTimeframe === id ? 'text-foreground bg-secondary' : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="h-28">
+                <PriceChart data={nwSlice} />
+              </div>
             </div>
           )}
         </section>
