@@ -7,7 +7,6 @@ export async function GET() {
   try {
     const res = await fetch('https://fantasy.premierleague.com/api/bootstrap-static/', {
       headers: { 'User-Agent': 'PLX/1.0' },
-      next: { revalidate: 3600 },
     })
     if (!res.ok) return NextResponse.json({ teams: [] }, { status: 200 })
     const data = await res.json()
