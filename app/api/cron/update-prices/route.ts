@@ -12,7 +12,7 @@ export async function GET(request: Request) {
 
   try {
     const result = await runUpdate({
-      supabaseUrl: process.env.SUPABASE_URL,
+      supabaseUrl: process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL,
       serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
       verbose: false,
     })
