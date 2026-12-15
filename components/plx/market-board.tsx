@@ -293,7 +293,7 @@ export function MarketBoard({ players, selectedId, onSelect, heldPlayerIds }: Ma
               </th>
               <th scope="col" className="px-1.5 py-2 text-right font-medium">
                 <button type="button" onClick={() => toggleSort('change')} className="hover:text-foreground">
-                  24H <SortIcon k="change" />
+                  GW <SortIcon k="change" />
                 </button>
               </th>
               <th scope="col" className="hidden lg:table-cell px-1.5 py-2 text-right font-medium">

@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from 'react'
 import Image from 'next/image'
 import { GitCompare, X } from 'lucide-react'
-import { type ChartPoint, type Player, type PerformanceHistoryRow, type Timeframe, TIMEFRAMES, changePct, formatPct, formatUSD } from '@/lib/market-data'
+import { type ChartPoint, type Player, type PerformanceHistoryRow, type Timeframe, TIMEFRAMES, formatPct, formatUSD } from '@/lib/market-data'
 import { cn } from '@/lib/utils'
 import { PriceChart } from './price-chart'
 import { PlayerStats } from './player-stats'
@@ -103,8 +103,13 @@ export function PlayerDetail({
   const searchRef = useRef<HTMLDivElement>(null)
   const fixtureCache = useRef<Map<string, NextFixture[]>>(new Map())
 
-  const pct = changePct(player)
-  const pnl = player.price - player.open
+  // GW change: price_after vs price_before from last non-benched performance row
+  const lastGwRow = formHistory[0]
+  const gwPct = lastGwRow
+    ? ((lastGwRow.price_after - lastGwRow.price_before) / lastGwRow.price_before) * 100
+    : null
+  const gwPnl = lastGwRow ? lastGwRow.price_after - lastGwRow.price_before : null
+
   const today = new Date()
   const fmtDate = (d: Date) => `${String(d.getUTCDate()).padStart(2,'0')}.${String(d.getUTCMonth()+1).padStart(2,'0')}`
   const yesterday = new Date(today); yesterday.setUTCDate(today.getUTCDate() - 1)
@@ -201,10 +206,15 @@ export function PlayerDetail({
             <p className="font-mono text-3xl font-semibold text-foreground tabular-nums leading-none">
               {formatUSD(player.price)}
             </p>
-            <p className={cn('mt-1.5 font-mono text-sm tabular-nums', pct >= 0 ? 'text-gain' : 'text-loss')}>
-              {pnl >= 0 ? '+' : ''}{formatUSD(pnl)}
-              <span className="ml-1 opacity-70">{formatPct(pct)}</span>
-            </p>
+            {gwPct !== null && gwPnl !== null ? (
+              <p className={cn('mt-1.5 font-mono text-sm tabular-nums', gwPct >= 0 ? 'text-gain' : 'text-loss')}>
+                {gwPnl >= 0 ? '+' : ''}{formatUSD(gwPnl)}
+                <span className="ml-1 opacity-70">{formatPct(gwPct)}</span>
+                <span className="ml-1 text-muted-foreground text-xs">GW</span>
+              </p>
+            ) : (
+              <p className="mt-1.5 font-mono text-sm tabular-nums text-muted-foreground">—</p>
+            )}
             <div className="mt-1.5 flex justify-end">
               <StatusBadge status={player.status} />
             </div>

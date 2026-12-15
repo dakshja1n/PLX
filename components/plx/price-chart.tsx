@@ -86,7 +86,21 @@ export function PriceChart({ data, globalDomain, compareData, compareLabel }: Pr
             stroke="#22c55e"
             strokeWidth={2}
             fill="url(#priceFill)"
-            dot={false}
+            dot={(props) => {
+              const { cx, cy, payload } = props as { cx: number; cy: number; payload: { isGwUpdate?: boolean } }
+              if (!payload.isGwUpdate) return <g key={`${cx}-${cy}`} />
+              return (
+                <circle
+                  key={`${cx}-${cy}`}
+                  cx={cx}
+                  cy={cy}
+                  r={4}
+                  fill="#22c55e"
+                  stroke="#090d16"
+                  strokeWidth={2}
+                />
+              )
+            }}
             activeDot={{ r: 4, fill: '#22c55e', stroke: '#090d16', strokeWidth: 2 }}
             isAnimationActive={false}
             connectNulls={false}

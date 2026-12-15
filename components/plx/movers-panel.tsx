@@ -68,7 +68,7 @@ export function MoversPanel({ players, onSelect }: MoversPanelProps) {
       {/* Column headers */}
       <div className="shrink-0 grid grid-cols-[1fr_auto] border-b border-border px-3 py-1.5 font-mono text-[11px] tracking-widest text-muted-foreground">
         <span>PLAYER</span>
-        <span className="text-right">{isDemand ? 'VOL 7D' : isMomentum ? 'SINCE DEC 1' : '24H'}</span>
+        <span className="text-right">{isDemand ? 'VOL 7D' : isMomentum ? 'SINCE DEC 1' : 'GW'}</span>
       </div>
 
       {/* Rows */}

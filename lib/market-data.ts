@@ -108,7 +108,7 @@ function hashString(value: string) {
   return Math.abs(h)
 }
 
-export type ChartPoint = { label: string; price: number }
+export type ChartPoint = { label: string; price: number; isGwUpdate?: boolean }
 
 export type PerformanceMatchData = {
   opponent: string

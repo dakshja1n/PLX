@@ -521,10 +521,9 @@ export async function runUpdate(options: {
       await supabase
         .from('players')
         .update({
-          price:            rounded,
-          price_change_24h: Math.round((Number(p.price_change_24h) + priceDiff) * 100) / 100,
-          net_volume_7d:    weekVolumeMap.get(p.id) ?? 0,
-          updated_at:       new Date().toISOString(),
+          price:         rounded,
+          net_volume_7d: weekVolumeMap.get(p.id) ?? 0,
+          updated_at:    new Date().toISOString(),
         })
         .eq('id', p.id)
     }

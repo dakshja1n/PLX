@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabase/client'
-import { coverShort, createPriceTarget, executeTrade, fetchHoldings, fetchNetWorthHistory, fetchPlayers, fetchPortfolio, fetchProfile, fetchPriceHistory, fetchShortPositions, fetchTrades, openShort } from '@/lib/supabase/queries'
+import { coverShort, createPriceTarget, executeTrade, fetchHoldings, fetchNetWorthHistory, fetchPlayerPerformanceHistory, fetchPlayers, fetchPortfolio, fetchProfile, fetchPriceHistory, fetchShortPositions, fetchTrades, openShort } from '@/lib/supabase/queries'
 import {
   INITIAL_PLAYERS,
   type ChartPoint,
@@ -101,15 +101,25 @@ export function TradingDesk() {
     if (fetchingHistory.current.has(cacheKey)) return
     fetchingHistory.current.add(cacheKey)
     try {
-      const rows = await fetchPriceHistory(playerId, tf)
+      const [rows, perfRows] = await Promise.all([
+        fetchPriceHistory(playerId, tf),
+        fetchPlayerPerformanceHistory(playerId, 100),
+      ])
       if (rows.length >= 2) {
+        // Build a set of date strings (YYYY-MM-DD) that had a GW performance update
+        const gwDates = new Set(
+          perfRows
+            .filter(r => !r.match_data?.benched)
+            .map(r => r.recorded_at.slice(0, 10))
+        )
         const points: ChartPoint[] = rows.map(r => {
           const d = new Date(r.recorded_at)
           const dd = String(d.getUTCDate()).padStart(2, '0')
           const mm = String(d.getUTCMonth() + 1).padStart(2, '0')
           const yyyy = d.getUTCFullYear()
           const label = (tf === '1Y' || tf === 'ALL') ? `${mm}.${yyyy}` : `${dd}.${mm}`
-          return { label, price: Number(r.price) }
+          const dateStr = r.recorded_at.slice(0, 10)
+          return { label, price: Number(r.price), isGwUpdate: gwDates.has(dateStr) }
         })
         setPriceHistoryCache(prev => new Map(prev).set(cacheKey, points))
       }
