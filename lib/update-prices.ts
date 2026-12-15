@@ -60,8 +60,8 @@ function computePerformanceDelta(
   const goalPts:   Record<PosBucket, number> = { GK: 7, DEF: 5, MID: 4, FWD: 3 }
   const assistPts: Record<PosBucket, number> = { GK: 2, DEF: 2, MID: 2, FWD: 2 }
   const csPts:     Record<PosBucket, number> = { GK: 4, DEF: 4, MID: 1, FWD: 0 }
-  const winPts:    Record<PosBucket, number> = { GK: 0.5, DEF: 0.5, MID: 0.5, FWD: 0.5 }
-  const lossPts:   Record<PosBucket, number> = { GK: -0.5, DEF: -0.5, MID: -0.5, FWD: -0.5 }
+  const winPts:    Record<PosBucket, number> = { GK: 0.3, DEF: 0.3, MID: 0.3, FWD: 0.3 }
+  const lossPts:   Record<PosBucket, number> = { GK: -0.3, DEF: -0.3, MID: -0.3, FWD: -0.3 }
 
   const minFrac = minutes / 90
 
@@ -100,7 +100,7 @@ function computePerformanceDelta(
   points *= multiplier
 
   const rawPoints = Math.round(points * 100) / 100
-  const delta     = Math.max(-0.08, Math.min(0.08, points / 35))
+  const delta     = Math.max(-0.12, Math.min(0.12, points / 35))
   return { delta, rawPoints }
 }
 

@@ -103,9 +103,11 @@ export function PlayerDetail({
   const searchRef = useRef<HTMLDivElement>(null)
   const fixtureCache = useRef<Map<string, NextFixture[]>>(new Map())
 
-  // GW change: use stored performance_delta_pct and price movement from last non-benched row
+  // GW change: price movement from last non-benched performance row (pure performance, no demand)
   const lastGwRow = formHistory[0]
-  const gwPct = lastGwRow ? Number(lastGwRow.performance_delta_pct) * 100 : null
+  const gwPct = lastGwRow
+    ? ((Number(lastGwRow.price_after) - Number(lastGwRow.price_before)) / Number(lastGwRow.price_before)) * 100
+    : null
   const gwPnl = lastGwRow ? Number(lastGwRow.price_after) - Number(lastGwRow.price_before) : null
 
   const today = new Date()
