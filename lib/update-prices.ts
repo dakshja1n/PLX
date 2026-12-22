@@ -328,17 +328,25 @@ export async function runUpdate(options: {
       continue
     }
 
-    let matched = 0
+    // --- Phase 1: compute all deltas for this fixture (pure, no I/O) ---
+    type PlayerUpdate = {
+      dbId: string
+      priceBefore: number
+      priceAfter: number
+      priceDiff: number
+      delta: number
+      rawPoints: number
+      benched: boolean
+      matchData: Record<string, unknown>
+    }
+    const updates: PlayerUpdate[] = []
 
-    // Find all FPL players who have a history entry for this fixture
     for (const fplEl of bootstrap.elements) {
+      if (fplEl.team !== fixture.team_h && fplEl.team !== fixture.team_a) continue
+
       const fplFullName  = normaliseName(`${fplEl.first_name} ${fplEl.second_name}`)
       const fplFirstWord = fplEl.first_name ? normaliseName(fplEl.first_name).split(' ')[0] : ''
 
-      // 1. Exact full-name match
-      // 2. Mononym fallback (Estêvão etc) — first word of FPL first_name
-      // 3. Alias map — for players whose DB name can't be derived from FPL name by word-subset
-      // 4. Word-subset: every significant word in the DB name appears in the FPL full name
       let dbPlayer = playerByName.get(fplFullName)
         ?? (fplFirstWord ? playerByName.get(fplFirstWord) : undefined)
       if (!dbPlayer) {
@@ -347,22 +355,14 @@ export async function runUpdate(options: {
       }
       if (!dbPlayer) {
         for (const [dbNorm, candidate] of playerByName) {
-          if (nameWordsMatch(dbNorm, fplFullName)) {
-            dbPlayer = candidate
-            break
-          }
+          if (nameWordsMatch(dbNorm, fplFullName)) { dbPlayer = candidate; break }
         }
       }
       if (!dbPlayer) continue
 
-      // Only process players from the two teams in this fixture
-      if (fplEl.team !== fixture.team_h && fplEl.team !== fixture.team_a) continue
-
-      const history = await fetchFplHistory(fplEl.id)
+      const history = await fetchFplHistory(fplEl.id)  // always from cache now
       const entry   = history.find(h => h.fixture === fixture.id)
       if (!entry) continue
-      // Skip players not in the squad at all (no entry means not selected)
-      // Players with minutes=0 and starts=0 were named in squad but didn't come on — record as benched
 
       allSeenIds.add(dbPlayer.id)
 
@@ -374,120 +374,87 @@ export async function runUpdate(options: {
       const drew      = teamScore === oppScore
       const pos       = dbPosBucket(dbPlayer.position)
       const benched   = entry.minutes === 0 && entry.starts === 0
+      const result    = `${teamScore}-${oppScore} ${won ? 'W' : drew ? 'D' : 'L'}`
+
+      const priceBefore = livePrice.get(dbPlayer.id) ?? Number(dbPlayer.price)
 
       if (benched) {
-        // No price change for benched players — just record the appearance
-        const priceBefore = livePrice.get(dbPlayer.id) ?? Number(dbPlayer.price)
-        try {
-          await supabase.from('player_performance_history').insert({
-            player_id:             dbPlayer.id,
-            recorded_at:           recordedAt,
-            price_before:          priceBefore,
-            price_after:           priceBefore,
-            performance_delta_pct: 0,
-            demand_delta_pct:      null,
-            raw_points:            0,
-            competition_weight:    COMPETITION_WEIGHT,
-            match_data: {
-              fixture_id: fixture.id,
-              opponent,
-              result: `${teamScore}-${oppScore} ${won ? 'W' : drew ? 'D' : 'L'}`,
-              benched: true,
-              minutes: 0,
-              goals: 0, assists: 0, own_goals: 0,
-              penalties_missed: 0, penalties_saved: 0,
-              clean_sheet: false, yellow_card: false, red_card: false,
-              tackles: 0, saves: 0, goals_conceded: 0, cbits: 0,
-              recoveries: 0, xG: 0, xA: 0,
-            },
-          })
-        } catch { /* non-blocking */ }
-        matched++
-        totalUpdated++
+        updates.push({
+          dbId: dbPlayer.id, priceBefore, priceAfter: priceBefore,
+          priceDiff: 0, delta: 0, rawPoints: 0, benched: true,
+          matchData: {
+            fixture_id: fixture.id, opponent, result, benched: true,
+            minutes: 0, goals: 0, assists: 0, own_goals: 0,
+            penalties_missed: 0, penalties_saved: 0,
+            clean_sheet: false, yellow_card: false, red_card: false,
+            tackles: 0, saves: 0, goals_conceded: 0, cbits: 0, recoveries: 0, xG: 0, xA: 0,
+          },
+        })
         continue
       }
 
       const { delta, rawPoints } = computePerformanceDelta(
-        pos,
-        entry.goals_scored,
-        entry.assists,
-        entry.clean_sheets === 1,
-        entry.goals_conceded,
-        entry.clearances_blocks_interceptions,
-        entry.tackles,
-        entry.saves,
-        entry.yellow_cards,
-        entry.red_cards,
-        entry.minutes,
-        teamScore,
-        oppScore,
-        entry.own_goals,
-        entry.penalties_missed,
-        entry.penalties_saved,
-        entry.recoveries,
-        parseFloat(entry.expected_goals),
-        parseFloat(entry.expected_assists),
+        pos, entry.goals_scored, entry.assists, entry.clean_sheets === 1,
+        entry.goals_conceded, entry.clearances_blocks_interceptions,
+        entry.tackles, entry.saves, entry.yellow_cards, entry.red_cards,
+        entry.minutes, teamScore, oppScore, entry.own_goals,
+        entry.penalties_missed, entry.penalties_saved, entry.recoveries,
+        parseFloat(entry.expected_goals), parseFloat(entry.expected_assists),
       )
 
-      const priceBefore = livePrice.get(dbPlayer.id) ?? Number(dbPlayer.price)
-      const priceAfter  = Math.round(Math.max(priceBefore * (1 + delta), 0.01) * 100) / 100
-      const priceDiff   = Math.round((priceAfter - priceBefore) * 100) / 100
+      const priceAfter = Math.round(Math.max(priceBefore * (1 + delta), 0.01) * 100) / 100
+      const priceDiff  = Math.round((priceAfter - priceBefore) * 100) / 100
 
-      const { error: updateError } = await supabase
-        .from('players')
-        .update({ price: priceAfter, price_change_24h: priceDiff, updated_at: recordedAt })
-        .eq('id', dbPlayer.id)
-
-      if (updateError) { totalErrors++; continue }
+      // Update live price map so subsequent fixtures in this run compound correctly
       livePrice.set(dbPlayer.id, priceAfter)
 
-      await supabase.from('price_history').insert({
-        player_id:   dbPlayer.id,
-        price:       priceAfter,
-        recorded_at: recordedAt,
+      updates.push({
+        dbId: dbPlayer.id, priceBefore, priceAfter, priceDiff, delta, rawPoints, benched: false,
+        matchData: {
+          fixture_id: fixture.id, opponent, result,
+          goals: entry.goals_scored, assists: entry.assists, own_goals: entry.own_goals,
+          penalties_missed: entry.penalties_missed, penalties_saved: entry.penalties_saved,
+          minutes: entry.minutes, clean_sheet: entry.clean_sheets === 1,
+          yellow_card: entry.yellow_cards > 0, red_card: entry.red_cards > 0,
+          tackles: entry.tackles, saves: entry.saves, goals_conceded: entry.goals_conceded,
+          cbits: entry.clearances_blocks_interceptions, recoveries: entry.recoveries,
+          xG: parseFloat(entry.expected_goals), xA: parseFloat(entry.expected_assists),
+        },
       })
-
-      try {
-        await supabase.from('player_performance_history').insert({
-          player_id:             dbPlayer.id,
-          recorded_at:           recordedAt,
-          price_before:          priceBefore,
-          price_after:           priceAfter,
-          performance_delta_pct: delta,
-          demand_delta_pct:      null,
-          raw_points:            rawPoints,
-          competition_weight:    COMPETITION_WEIGHT,
-          match_data: {
-            fixture_id:      fixture.id,
-            opponent,
-            result:          `${teamScore}-${oppScore} ${won ? 'W' : drew ? 'D' : 'L'}`,
-            goals:              entry.goals_scored,
-            assists:            entry.assists,
-            own_goals:          entry.own_goals,
-            penalties_missed:   entry.penalties_missed,
-            penalties_saved:    entry.penalties_saved,
-            minutes:            entry.minutes,
-            clean_sheet:        entry.clean_sheets === 1,
-            yellow_card:        entry.yellow_cards > 0,
-            red_card:           entry.red_cards > 0,
-            tackles:            entry.tackles,
-            saves:              entry.saves,
-            goals_conceded:     entry.goals_conceded,
-            cbits:              entry.clearances_blocks_interceptions,
-            recoveries:         entry.recoveries,
-            xG:                 parseFloat(entry.expected_goals),
-            xA:                 parseFloat(entry.expected_assists),
-          },
-        })
-      } catch (err) {
-        console.error(`Perf history insert failed for ${dbPlayer.id}:`, err)
-      }
-
-      matched++
-      totalUpdated++
     }
 
-    if (log) console.log(`    ${matched} PLX players updated`)
+    // --- Phase 2: fire all writes for this fixture in parallel ---
+    const p = (x: PromiseLike<unknown>) => Promise.resolve(x)
+    const writePromises = updates.flatMap(u => {
+      const perfRow = {
+        player_id:             u.dbId,
+        recorded_at:           recordedAt,
+        price_before:          u.priceBefore,
+        price_after:           u.priceAfter,
+        performance_delta_pct: u.delta,
+        demand_delta_pct:      null,
+        raw_points:            u.rawPoints,
+        competition_weight:    COMPETITION_WEIGHT,
+        match_data:            u.matchData,
+      }
+
+      if (u.benched) {
+        return [p(supabase.from('player_performance_history').insert(perfRow))]
+      }
+
+      return [
+        p(supabase.from('players')
+          .update({ price: u.priceAfter, price_change_24h: u.priceDiff, updated_at: recordedAt })
+          .eq('id', u.dbId)
+          .then(({ error }) => { if (error) totalErrors++ })),
+        p(supabase.from('price_history').insert({ player_id: u.dbId, price: u.priceAfter, recorded_at: recordedAt })),
+        p(supabase.from('player_performance_history').insert(perfRow)),
+      ]
+    })
+
+    await Promise.all(writePromises)
+    totalUpdated += updates.length
+    if (log) console.log(`    ${updates.length} PLX players updated`)
   }
 
   if (log) console.log(`\nTotal: ${totalUpdated} updated, ${totalErrors} errors`)
