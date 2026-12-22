@@ -41,7 +41,7 @@ export function PriceChart({ data, globalDomain, compareData, compareLabel }: Pr
   return (
     <div className="h-full min-h-0 w-full flex-1" role="img" aria-label="Player price history chart">
       <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={merged} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+        <ComposedChart data={merged} margin={{ top: 8, right: 8, bottom: 0, left: 8 }}>
           <defs>
             <linearGradient id="priceFill" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#22c55e" stopOpacity={0.28} />
