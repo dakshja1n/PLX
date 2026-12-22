@@ -124,20 +124,18 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
                 <th scope="col" className={cn(th,'text-right')} title="Tackles">TKL</th>
                 <th scope="col" className={cn(th,'text-right')} title="Recoveries">REC</th>
               </>}
-              {/* DEF expanded: xG, xA, PM */}
+              {/* DEF expanded: xG, xA */}
               {expanded && pos === 'DEF' && <>
                 <th scope="col" className={cn(th,'text-right')} title="Expected goals">xG</th>
                 <th scope="col" className={cn(th,'text-right')} title="Expected assists">xA</th>
-                <th scope="col" className={cn(th,'text-right')} title="Penalties missed">PM</th>
               </>}
 
-              {/* FWD primary: G, A, xG, xA, PM */}
+              {/* FWD primary: G, A, xG, xA */}
               {pos === 'FWD' && <>
                 <th scope="col" className={cn(th,'text-right')} title="Goals">G</th>
                 <th scope="col" className={cn(th,'text-right')} title="Assists">A</th>
                 <th scope="col" className={cn(th,'text-right')} title="Expected goals">xG</th>
                 <th scope="col" className={cn(th,'text-right')} title="Expected assists">xA</th>
-                <th scope="col" className={cn(th,'text-right')} title="Penalties missed">PM</th>
               </>}
               {/* FWD expanded: CS, GC, CBI, REC */}
               {expanded && pos === 'FWD' && <>
@@ -147,14 +145,13 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
                 <th scope="col" className={cn(th,'text-right')} title="Recoveries">REC</th>
               </>}
 
-              {/* MID primary: G, A, CS, GC, TKL, PM, CBI, REC, xG, xA */}
+              {/* MID primary: G, A, CS, GC, TKL, CBI, REC, xG, xA */}
               {pos === 'MID' && <>
                 <th scope="col" className={cn(th,'text-right')} title="Goals">G</th>
                 <th scope="col" className={cn(th,'text-right')} title="Assists">A</th>
                 <th scope="col" className={cn(th,'text-right')} title="Clean sheet">CS</th>
                 <th scope="col" className={cn(th,'text-right')} title="Goals conceded">GC</th>
                 <th scope="col" className={cn(th,'text-right')} title="Tackles">TKL</th>
-                <th scope="col" className={cn(th,'text-right')} title="Penalties missed">PM</th>
                 <th scope="col" className={cn(th,'text-right')} title="Clearances, blocks & interceptions">CBI</th>
                 <th scope="col" className={cn(th,'text-right')} title="Recoveries">REC</th>
                 <th scope="col" className={cn(th,'text-right')} title="Expected goals">xG</th>
@@ -165,6 +162,7 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
                 <th scope="col" className={cn(th,'text-right')} title="Saves">SV</th>
               </>}
 
+              {/* expand toggle spacer */}
               <th scope="col" className={cn(th,'text-right')}>
                 <button
                   onClick={() => setExpanded(e => !e)}
@@ -174,6 +172,7 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
                   {expanded ? '−' : '+'}
                 </button>
               </th>
+              <th scope="col" className={cn(th,'text-right')}>Δ%</th>
               <th scope="col" className={cn(th,'text-right')}>PRICE</th>
             </tr>
           </thead>
@@ -290,13 +289,6 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
                     <td className={cn(td,'text-right', !benched && (m?.xA ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
                       {benched ? dash : fmt1(m?.xA ?? 0)}
                     </td>
-                    <td className={cn(td,'text-right',
-                      benched ? 'text-muted-foreground' :
-                      penMissedDisplay(m) === 'n/a' ? 'text-muted-foreground/40' :
-                      Number(penMissedDisplay(m)) > 0 ? 'text-loss font-semibold' : 'text-muted-foreground'
-                    )}>
-                      {benched ? dash : penMissedDisplay(m)}
-                    </td>
                   </>}
 
                   {/* FWD primary */}
@@ -312,13 +304,6 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
                     </td>
                     <td className={cn(td,'text-right', !benched && (m?.xA ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
                       {benched ? dash : fmt1(m?.xA ?? 0)}
-                    </td>
-                    <td className={cn(td,'text-right',
-                      benched ? 'text-muted-foreground' :
-                      penMissedDisplay(m) === 'n/a' ? 'text-muted-foreground/40' :
-                      Number(penMissedDisplay(m)) > 0 ? 'text-loss font-semibold' : 'text-muted-foreground'
-                    )}>
-                      {benched ? dash : penMissedDisplay(m)}
                     </td>
                   </>}
                   {expanded && pos === 'FWD' && <>
@@ -353,13 +338,6 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
                     <td className={cn(td,'text-right', !benched && (m?.tackles ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
                       {benched ? dash : m?.tackles ?? 0}
                     </td>
-                    <td className={cn(td,'text-right',
-                      benched ? 'text-muted-foreground' :
-                      penMissedDisplay(m) === 'n/a' ? 'text-muted-foreground/40' :
-                      Number(penMissedDisplay(m)) > 0 ? 'text-loss font-semibold' : 'text-muted-foreground'
-                    )}>
-                      {benched ? dash : penMissedDisplay(m)}
-                    </td>
                     <td className={cn(td,'text-right', !benched && (m?.cbits ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
                       {benched ? dash : m?.cbits ?? 0}
                     </td>
@@ -382,6 +360,11 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
                   {/* expand toggle spacer */}
                   <td />
 
+                  {/* Δ% */}
+                  <td className={cn(td,'text-right text-sm', benched ? 'text-muted-foreground/40' : row.performance_delta_pct >= 0 ? 'text-gain' : 'text-loss')}>
+                    {benched ? '—' : `${row.performance_delta_pct >= 0 ? '+' : ''}${(row.performance_delta_pct * 100).toFixed(2)}%`}
+                  </td>
+
                   {/* PRICE */}
                   <td className={cn(td,'text-right text-sm', benched ? 'text-muted-foreground/40' : positive ? 'text-gain' : 'text-loss')}>
                     {benched ? '—' : `${positive ? '+' : ''}${formatUSD(priceDelta)}`}
@@ -397,8 +380,8 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
         YC yellow card · RC red card (minute unavailable from data source)
         {pos === 'GK' && ' · CS clean sheet · GC goals conceded · SV saves · PS pen saved (n/a if no pen) · xA expected assists'}
         {pos === 'DEF' && ' · CS clean sheet · GC goals conceded · CBI clearances/blocks/interceptions · TKL tackles · REC recoveries'}
-        {pos === 'FWD' && ' · xG expected goals · xA expected assists · PM pen missed (n/a if no pen)'}
-        {pos === 'MID' && ' · CS clean sheet · GC goals conceded · TKL tackles · PM pen missed (n/a if no pen) · CBI clearances/blocks/interceptions · REC recoveries · xG/xA expected goals/assists'}
+        {pos === 'FWD' && ' · xG expected goals · xA expected assists'}
+        {pos === 'MID' && ' · CS clean sheet · GC goals conceded · TKL tackles · CBI clearances/blocks/interceptions · REC recoveries · xG/xA expected goals/assists'}
       </p>
     </div>
   )
