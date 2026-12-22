@@ -88,11 +88,11 @@ function computePerformanceDelta(
     defScore += xA
   }
 
-  const multiplier = defScore >= 3 ? 1.3 : defScore >= 2 ? 1.15 : defScore >= 1 ? 1.1 : defScore >= 0.5 ? 1.05 : defScore >= 0 ? 1.0 : defScore >= -1 ? 0.95 : 0.9
+  const multiplier = defScore >= 5 ? 1.3 : defScore >= 3 ? 1.15 : defScore >= 1.5 ? 1.1 : defScore >= 0.5 ? 1.05 : defScore >= 0 ? 1.0 : defScore >= -1 ? 0.95 : 0.9
   points *= multiplier
 
   const rawPoints = Math.round(points * 100) / 100
-  const delta     = Math.max(-0.12, Math.min(0.12, points / 35))
+  const delta     = Math.max(-0.20, Math.min(0.20, points / 50))
   return { delta, rawPoints }
 }
 

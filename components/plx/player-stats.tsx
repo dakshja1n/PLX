@@ -23,7 +23,7 @@ const td = 'px-2 py-2 whitespace-nowrap tabular-nums'
 function posBucket(pos: string): 'GK' | 'DEF' | 'MID' | 'FWD' {
   const p = pos.toUpperCase()
   if (p === 'GK') return 'GK'
-  if (['ST','CF','SS','FWD'].some(x => p.includes(x))) return 'FWD'
+  if (['ST','CF','SS','FWD','RW','LW','LF','RF'].some(x => p.includes(x))) return 'FWD'
   if (['CB','RB','LB','RWB','LWB','DEF'].some(x => p.includes(x))) return 'DEF'
   return 'MID'
 }
@@ -149,7 +149,7 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
   )
 
   // Total columns per position (for colSpan in expand rows)
-  const totalCols = pos === 'GK' ? 10 : 12
+  const totalCols = pos === 'GK' ? 10 : pos === 'FWD' ? 11 : 12
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -212,6 +212,8 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
                 >{isExpanded ? '▴' : '▾'}</button>
               ) : null
 
+              const gkHasRareEvents = pos === 'GK' && !benched && (gkGoals > 0 || gkAssists > 0 || gkOG > 0)
+
               return (
                 <Fragment key={row.id}>
                   <tr className={cn('border-b border-border/60', benched && 'opacity-40 italic')}>
@@ -255,7 +257,7 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
                         penSavedDisplay(m) === 'n/a' ? 'text-muted-foreground/40' :
                         Number(penSavedDisplay(m)) > 0 ? 'text-gain font-semibold' : 'text-muted-foreground'
                       )}>
-                        {benched ? dash : penSavedDisplay(m)}
+                        {benched ? dash : <>{penSavedDisplay(m)}{gkHasRareEvents ? defBtn : null}</>}
                       </td>
                     </>}
 
@@ -304,7 +306,7 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
                   </tr>
 
                   {/* GK rare-event badges */}
-                  {pos === 'GK' && !benched && (gkGoals > 0 || gkAssists > 0 || gkOG > 0) && (
+                  {gkHasRareEvents && isExpanded && (
                     <tr className="border-b border-border/40 bg-card/30">
                       <td colSpan={totalCols} className="px-3 py-1">
                         <div className="flex gap-2 flex-wrap">
@@ -340,7 +342,7 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
 
       <p className="shrink-0 border-t border-border/40 px-3 py-1.5 font-mono text-xs text-muted-foreground/60">
         YC yellow card · RC red card
-        {pos === 'GK' && ' · CS clean sheet · GC goals conceded · SV saves · PS pen saved · rare events shown as badges below row'}
+        {pos === 'GK' && ' · CS clean sheet · GC goals conceded · SV saves · PS pen saved · ▾ shows G/A/OG when they occurred'}
         {pos === 'DEF' && ' · CS clean sheet · DEF total defensive actions (▾ for TKL/CBI/REC/GC) · xG/xA expected'}
         {pos === 'MID' && ' · CS clean sheet · DEF total defensive actions (▾ for TKL/CBI/REC/GC) · xG/xA expected'}
         {pos === 'FWD' && ' · xG/xA expected goals/assists · DEF total defensive actions (▾ for TKL/CBI/REC)'}
