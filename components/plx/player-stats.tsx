@@ -167,7 +167,7 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
             </tr>
           </thead>
 
-          <tbody className="font-mono text-sm">
+          <tbody className="font-mono text-base">
             {rows.map(row => {
               const m        = row.match_data
               const benched  = m?.benched ?? false
@@ -188,7 +188,7 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
                   <tr key={row.id} className={cn('border-b border-border/60', benched && 'opacity-40 italic', isExpanded && 'border-border/20')}>
 
                     {/* DATE */}
-                    <td className={cn(td,'text-xs text-muted-foreground')}>{formatDate(row.recorded_at)}</td>
+                    <td className={cn(td,'text-muted-foreground')}>{formatDate(row.recorded_at)}</td>
 
                     {/* OPP */}
                     <td className={td}>
@@ -366,8 +366,10 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
                   {/* DEF/MID/FWD expanded breakdown row */}
                   {(pos === 'DEF' || pos === 'MID' || pos === 'FWD') && isExpanded && !benched && (
                     <tr key={`${row.id}-def-expanded`} className="border-b border-border/60 bg-card/40">
-                      <td colSpan={totalCols(pos)} className="px-3 py-1.5">
-                        <div className="flex gap-4 font-mono text-xs text-muted-foreground">
+                      {/* leading empty cells: DATE, OPP, MIN, YC, RC, G, A, CS = 8 cols before DEF */}
+                      <td colSpan={8} />
+                      <td colSpan={totalCols(pos) - 8} className="py-1.5 pr-3">
+                        <div className="flex gap-4 font-mono text-sm text-muted-foreground">
                           <span>
                             <span className="text-muted-foreground/60">TKL </span>
                             <span className={cn((m?.tackles ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground/40')}>{m?.tackles ?? 0}</span>
