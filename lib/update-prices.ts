@@ -231,35 +231,36 @@ export async function runUpdate(options: {
   }
   if (log) console.log(`FPL bootstrap: ${bootstrap.elements.length} players, ${bootstrap.teams.length} teams`)
 
-  // Determine current round
-  let currentRound = options.targetRound ?? null
-  if (currentRound === null) {
-    const eventsRes = await fetch('https://fantasy.premierleague.com/api/bootstrap-static/', {
+  // --- Determine which GWs to process ---
+  // Fetch all fixtures at once (no event filter) — use fixture-level finished flag, not the
+  // event-level flag which FPL updates lazily and inconsistently.
+  let finishedFixtures: FplFixture[]
+  if (options.targetRound != null) {
+    const res = await fetch(`https://fantasy.premierleague.com/api/fixtures/?event=${options.targetRound}`, {
       headers: { 'User-Agent': 'Mozilla/5.0' },
     })
-    // Pull from bootstrap events array
-    const eventsData = await eventsRes.json() as { events: Array<{ id: number; finished: boolean; is_current: boolean; is_next: boolean }> }
-    // Use the last GW where finished=true. is_current flips to the next GW as soon as FPL
-    // processes results, so relying on it causes the cron to pick up the next unstarted GW.
-    const currentEvent = eventsData.events.filter(e => e.finished).pop()
-      ?? eventsData.events.find(e => e.is_current)
-    currentRound = currentEvent?.id ?? null
+    if (!res.ok) throw new Error('FPL fixtures fetch failed')
+    const all = await res.json() as FplFixture[]
+    finishedFixtures = all.filter(f => f.finished)
+    console.log(`GW${options.targetRound} (targeted): ${all.length} fixtures total, ${finishedFixtures.length} finished`)
+  } else {
+    const res = await fetch('https://fantasy.premierleague.com/api/fixtures/', {
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+    })
+    if (!res.ok) throw new Error('FPL fixtures fetch failed')
+    const all = await res.json() as FplFixture[]
+    finishedFixtures = all.filter(f => f.finished)
+    // Determine GW range from fixture event numbers
+    const gwNums = [...new Set(finishedFixtures.map(f => f.event))].sort((a, b) => a - b)
+    console.log(`All fixtures: ${all.length} total, ${finishedFixtures.length} finished across GWs ${gwNums[0]}–${gwNums[gwNums.length - 1]}`)
   }
-  if (currentRound === null) throw new Error('Could not determine current FPL round')
-  if (log) console.log(`Current FPL round: ${currentRound}`)
 
-  // --- FPL fixtures for this round ---
-  if (log) console.log(`Fetching GW${currentRound} fixtures...`)
-  const fixturesRes = await fetch(`https://fantasy.premierleague.com/api/fixtures/?event=${currentRound}`, {
-    headers: { 'User-Agent': 'Mozilla/5.0' },
-  })
-  if (!fixturesRes.ok) throw new Error('FPL fixtures fetch failed')
-  const fixtures = await fixturesRes.json() as FplFixture[]
-  const finishedFixtures = fixtures.filter(f => f.finished)
-  console.log(`GW${currentRound}: ${fixtures.length} fixtures total, ${finishedFixtures.length} finished`)
   if (finishedFixtures.length === 0) {
-    return { updated: 0, errors: 0, fixturesProcessed: 0, skipped: `GW${currentRound} has no finished fixtures yet` }
+    return { updated: 0, errors: 0, fixturesProcessed: 0, skipped: 'No finished fixtures found' }
   }
+
+  // Sort by kickoff time so price compounds in chronological order
+  finishedFixtures.sort((a, b) => a.kickoff_time.localeCompare(b.kickoff_time))
 
   // --- Load PLX players ---
   const { data: players, error: playersError } = await supabase.from('players').select('id, name, price, status, market_value, position')
@@ -297,7 +298,7 @@ export async function runUpdate(options: {
       .not('match_data->fixture_id', 'is', null)
       .eq('match_data->>fixture_id', String(fixture.id))
     if ((existing ?? 0) > 0) {
-      if (log) console.log(`    Already processed (${existing} rows), skipping`)
+      console.log(`    GW${fixture.event} fixture ${fixture.id}: already processed (${existing} rows), skipping`)
       continue
     }
 
