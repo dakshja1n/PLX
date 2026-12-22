@@ -157,20 +157,19 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
                 <th scope="col" className={cn(th,'text-right')} title="Expected goals">xG</th>
                 <th scope="col" className={cn(th,'text-right')} title="Expected assists">xA</th>
               </>}
-              {/* MID expanded: saves */}
-              {expanded && pos === 'MID' && <>
-                <th scope="col" className={cn(th,'text-right')} title="Saves">SV</th>
-              </>}
+              {/* MID expanded: nothing — + button hidden for MID */}
 
-              {/* expand toggle spacer */}
+              {/* expand toggle — hidden for MID (no extra stats) */}
               <th scope="col" className={cn(th,'text-right')}>
-                <button
-                  onClick={() => setExpanded(e => !e)}
-                  className="font-mono text-xs tracking-widest border border-border/60 rounded px-1.5 py-0.5 text-muted-foreground hover:text-foreground hover:border-border transition-colors"
-                  title={expanded ? 'Show fewer stats' : 'Show more stats'}
-                >
-                  {expanded ? '−' : '+'}
-                </button>
+                {pos !== 'MID' && (
+                  <button
+                    onClick={() => setExpanded(e => !e)}
+                    className="font-mono text-xs tracking-widest border border-border/60 rounded px-1.5 py-0.5 text-muted-foreground hover:text-foreground hover:border-border transition-colors"
+                    title={expanded ? 'Show fewer stats' : 'Show more stats'}
+                  >
+                    {expanded ? '−' : '+'}
+                  </button>
+                )}
               </th>
               <th scope="col" className={cn(th,'text-right')}>Δ%</th>
               <th scope="col" className={cn(th,'text-right')}>PRICE</th>
@@ -350,11 +349,7 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
                       {benched ? dash : fmt1(m?.xA ?? 0)}
                     </td>
                   </>}
-                  {expanded && pos === 'MID' && <>
-                    <td className={cn(td,'text-right', !benched && (m?.saves ?? 0) > 0 ? 'text-foreground' : 'text-muted-foreground')}>
-                      {benched ? dash : m?.saves ?? 0}
-                    </td>
-                  </>}
+                  {expanded && pos === 'MID' && <></>}
 
                   {/* expand toggle spacer */}
                   <td />
