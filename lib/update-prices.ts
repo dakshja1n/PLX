@@ -121,10 +121,6 @@ function nameWordsMatch(dbNorm: string, fplNorm: string): boolean {
   return words.length > 0 && words.every(w => fplNorm.includes(w))
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise(r => setTimeout(r, ms))
-}
-
 export type UpdateResult = {
   updated: number
   errors: number
@@ -186,7 +182,6 @@ let fplHistoryCache: Map<number, FplHistoryEntry[]> | null = null
 
 async function fetchFplHistory(fplId: number): Promise<FplHistoryEntry[]> {
   if (fplHistoryCache!.has(fplId)) return fplHistoryCache!.get(fplId)!
-  await sleep(60)
   try {
     const res = await fetch(`https://fantasy.premierleague.com/api/element-summary/${fplId}/`, {
       headers: { 'User-Agent': 'Mozilla/5.0' },
@@ -303,7 +298,22 @@ export async function runUpdate(options: {
   let totalUpdated = 0
   let totalErrors  = 0
 
-  // --- Process each finished fixture ---
+  // --- Pre-fetch FPL player histories in parallel for all relevant teams ---
+  // Only fetch players whose team appears in a fixture we're going to process.
+  // Batched in groups of 20 to avoid hammering the FPL API.
+  const relevantTeamIds = new Set(finishedFixtures.flatMap(f => [f.team_h, f.team_a]))
+  const relevantFplIds  = bootstrap.elements
+    .filter(el => relevantTeamIds.has(el.team))
+    .map(el => el.id)
+
+  console.log(`Pre-fetching FPL histories for ${relevantFplIds.length} players across ${relevantTeamIds.size} teams...`)
+  const BATCH = 20
+  for (let i = 0; i < relevantFplIds.length; i += BATCH) {
+    await Promise.all(relevantFplIds.slice(i, i + BATCH).map(id => fetchFplHistory(id)))
+  }
+  console.log(`FPL history pre-fetch complete (${fplHistoryCache!.size} cached)`)
+
+
   for (const fixture of finishedFixtures) {
     const homeTeamName = teamNameById.get(fixture.team_h) ?? `Team ${fixture.team_h}`
     const awayTeamName = teamNameById.get(fixture.team_a) ?? `Team ${fixture.team_a}`
