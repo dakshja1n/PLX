@@ -323,10 +323,7 @@ export function TradingDesk() {
                 timeframe={timeframe}
                 onTimeframeChange={setTimeframe}
                 priceHistory={priceHistory}
-                globalPriceRange={comparePlayer ? undefined : players.length > 0 ? [
-                  Math.min(...players.map(p => p.price)) * 0.9,
-                  Math.max(...players.map(p => p.price)) * 1.1,
-                ] : undefined}
+                globalPriceRange={undefined}
                 allPlayers={players}
                 comparePlayer={comparePlayer}
                 comparePriceHistory={comparePriceHistory}

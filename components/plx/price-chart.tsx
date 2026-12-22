@@ -29,14 +29,12 @@ export function PriceChart({ data, globalDomain, compareData, compareLabel }: Pr
     const all = compareData ? [...prices, ...compareData.map(d => d.price)] : prices
     const min = Math.min(...all)
     const max = Math.max(...all)
-    if (min === max) {
-      const pad = min * 0.02 || 1
-      return [min - pad, max + pad]
-    }
-    const range = max - min
-    const pad = range * 0.1
-    return [min - pad, max + pad]
+    // Log scale requires strictly positive domain
+    return [Math.max(0.01, min * 0.85), max * 1.15]
   }, [data, compareData, globalDomain])
+
+  // Fixed reference ticks at meaningful market value levels ($1=€1M, $10=€10M, $50=€50M, $100=€100M)
+  const LOG_TICKS = [0.1, 1, 10, 50, 100, 250]
 
   return (
     <div className="h-full min-h-0 w-full flex-1" role="img" aria-label="Player price history chart">
@@ -59,13 +57,14 @@ export function PriceChart({ data, globalDomain, compareData, compareLabel }: Pr
           />
           <YAxis
             orientation="right"
+            scale="log"
             domain={domain}
+            ticks={LOG_TICKS}
             tick={{ fill: '#8391a7', fontSize: 10, fontFamily: 'var(--font-geist-mono)' }}
             tickLine={false}
             axisLine={false}
             width={56}
-            tickCount={5}
-            tickFormatter={(v: number) => `$${v.toFixed(0)}`}
+            tickFormatter={(v: number) => v >= 1 ? `$${v.toFixed(0)}` : `$${v.toFixed(2)}`}
           />
           <Tooltip
             cursor={{ stroke: '#22c55e', strokeOpacity: 0.4, strokeDasharray: '3 3' }}
