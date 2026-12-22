@@ -200,6 +200,8 @@ async function fetchFplHistory(fplId: number): Promise<FplHistoryEntry[]> {
   }
 }
 
+const MIN_KICKOFF_DATE = '2026-12-01'  // PLX data collection start date
+
 export async function runUpdate(options: {
   supabaseUrl?: string
   serviceRoleKey?: string
@@ -255,6 +257,15 @@ export async function runUpdate(options: {
     console.log(`All fixtures: ${all.length} total, ${finishedFixtures.length} finished across GWs ${gwNums[0]}–${gwNums[gwNums.length - 1]}`)
   }
 
+  // Drop fixtures before PLX data collection started (2026-12-01)
+  if (options.targetRound == null) {
+    const before = finishedFixtures.length
+    finishedFixtures = finishedFixtures.filter(f => f.kickoff_time.slice(0, 10) >= MIN_KICKOFF_DATE)
+    if (finishedFixtures.length < before) {
+      console.log(`Filtered out ${before - finishedFixtures.length} fixtures before ${MIN_KICKOFF_DATE}`)
+    }
+  }
+
   if (finishedFixtures.length === 0) {
     return { updated: 0, errors: 0, fixturesProcessed: 0, skipped: 'No finished fixtures found' }
   }
@@ -277,6 +288,17 @@ export async function runUpdate(options: {
   const livePrice = new Map<string, number>()
   for (const p of players) livePrice.set(p.id, Number(p.price))
 
+  // --- Bulk idempotency: fetch all already-processed fixture IDs in one query ---
+  // This avoids one Supabase round-trip per fixture (was ~400ms × N fixtures = timeout)
+  const { data: processedRows } = await supabase
+    .from('player_performance_history')
+    .select('match_data->>fixture_id')
+    .not('match_data->fixture_id', 'is', null)
+  const processedFixtureIds = new Set(
+    (processedRows ?? []).map((r: Record<string, string>) => r['fixture_id']).filter(Boolean)
+  )
+  console.log(`Already-processed fixture IDs: ${processedFixtureIds.size}`)
+
   const allSeenIds = new Set<string>()
   let totalUpdated = 0
   let totalErrors  = 0
@@ -290,15 +312,9 @@ export async function runUpdate(options: {
 
     if (log) console.log(`\n  ${homeTeamName} ${fixture.team_h_score}-${fixture.team_a_score} ${awayTeamName} (${kickoffDate})`)
 
-    // Idempotency: skip if already processed (check by fixture id stored in match_data or by date+teams)
-    const { count: existing } = await supabase
-      .from('player_performance_history')
-      .select('*', { count: 'exact', head: true })
-      .eq('recorded_at', recordedAt)
-      .not('match_data->fixture_id', 'is', null)
-      .eq('match_data->>fixture_id', String(fixture.id))
-    if ((existing ?? 0) > 0) {
-      console.log(`    GW${fixture.event} fixture ${fixture.id}: already processed (${existing} rows), skipping`)
+    // Idempotency: skip if already processed (in-memory check — no extra round-trip)
+    if (processedFixtureIds.has(String(fixture.id))) {
+      if (log) console.log(`    GW${fixture.event} fixture ${fixture.id}: already processed, skipping`)
       continue
     }
 
