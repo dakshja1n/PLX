@@ -6,16 +6,7 @@
 
 import { createClient } from '@supabase/supabase-js'
 
-const COMPETITION_WEIGHT = 1.2
-
 type PosBucket = 'GK' | 'DEF' | 'MID' | 'FWD'
-
-function fplElementTypeToPos(elementType: number): PosBucket {
-  if (elementType === 1) return 'GK'
-  if (elementType === 2) return 'DEF'
-  if (elementType === 3) return 'MID'
-  return 'FWD'
-}
 
 function dbPosBucket(pos: string): PosBucket {
   const p = pos.toUpperCase()
@@ -434,7 +425,6 @@ export async function runUpdate(options: {
         performance_delta_pct: u.delta,
         demand_delta_pct:      null,
         raw_points:            u.rawPoints,
-        competition_weight:    COMPETITION_WEIGHT,
         match_data:            u.matchData,
       }
 
