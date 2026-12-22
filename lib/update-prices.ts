@@ -129,6 +129,7 @@ export type UpdateResult = {
   updated: number
   errors: number
   fixturesProcessed: number
+  skipped?: string
 }
 
 type FplFixture = {
@@ -238,7 +239,10 @@ export async function runUpdate(options: {
     })
     // Pull from bootstrap events array
     const eventsData = await eventsRes.json() as { events: Array<{ id: number; finished: boolean; is_current: boolean; is_next: boolean }> }
-    const currentEvent = eventsData.events.find(e => e.is_current) ?? eventsData.events.filter(e => e.finished).pop()
+    // Use the last GW where finished=true. is_current flips to the next GW as soon as FPL
+    // processes results, so relying on it causes the cron to pick up the next unstarted GW.
+    const currentEvent = eventsData.events.filter(e => e.finished).pop()
+      ?? eventsData.events.find(e => e.is_current)
     currentRound = currentEvent?.id ?? null
   }
   if (currentRound === null) throw new Error('Could not determine current FPL round')
@@ -252,7 +256,10 @@ export async function runUpdate(options: {
   if (!fixturesRes.ok) throw new Error('FPL fixtures fetch failed')
   const fixtures = await fixturesRes.json() as FplFixture[]
   const finishedFixtures = fixtures.filter(f => f.finished)
-  if (log) console.log(`${finishedFixtures.length} finished fixtures in GW${currentRound}`)
+  console.log(`GW${currentRound}: ${fixtures.length} fixtures total, ${finishedFixtures.length} finished`)
+  if (finishedFixtures.length === 0) {
+    return { updated: 0, errors: 0, fixturesProcessed: 0, skipped: `GW${currentRound} has no finished fixtures yet` }
+  }
 
   // --- Load PLX players ---
   const { data: players, error: playersError } = await supabase.from('players').select('id, name, price, status, market_value, position')
