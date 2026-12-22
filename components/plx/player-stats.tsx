@@ -17,8 +17,8 @@ function formatDate(iso: string): string {
 
 function fmt1(n: number) { return n.toFixed(1) }
 
-const th = 'px-2 py-2 font-medium whitespace-nowrap'
-const td = 'px-2 py-2 whitespace-nowrap tabular-nums'
+const th = 'px-1.5 py-2 font-medium whitespace-nowrap text-[11px]'
+const td = 'px-1.5 py-2 whitespace-nowrap tabular-nums text-sm'
 
 function posBucket(pos: string): 'GK' | 'DEF' | 'MID' | 'FWD' {
   const p = pos.toUpperCase()
@@ -194,9 +194,8 @@ export function PlayerStats({ playerId, position }: PlayerStatsProps) {
 
                   {/* OPPONENT */}
                   <td className={td}>
-                    <span className="text-foreground">{m?.opponent ?? '—'}</span>
-                    {m?.result && <span className={cn('ml-2 text-sm', resultColor)}>{m.result}</span>}
-                    {benched && <span className="ml-2 not-italic font-mono text-[11px] tracking-widest text-muted-foreground border border-border/60 px-1 rounded">BENCH</span>}
+                    <div className="text-foreground leading-tight">{m?.opponent ?? '—'}</div>
+                    {m?.result && <div className={cn('text-xs', resultColor)}>{m.result}{benched && <span className="ml-1.5 not-italic font-mono tracking-widest text-muted-foreground border border-border/60 px-1 rounded">BENCH</span>}</div>}
                   </td>
 
                   {/* MIN */}
