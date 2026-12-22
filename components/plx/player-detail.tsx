@@ -178,27 +178,38 @@ export function PlayerDetail({
       <div className="shrink-0 px-5 pt-4 pb-3 border-b border-border">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-start gap-3 min-w-0">
-            {/* Player photo with club badge overlay */}
-            <div className="relative shrink-0">
-              {player.fplCode ? (
-                <Image
-                  src={`https://resources.premierleague.com/premierleague/photos/players/110x140/p${player.fplCode}.png`}
-                  alt={player.name}
-                  width={44}
-                  height={56}
-                  className="rounded object-cover object-top"
-                  unoptimized
-                />
-              ) : (
-                <div className="w-11 h-14 rounded bg-secondary" />
-              )}
+            {/* Player photo + club badge side by side */}
+            <div className="flex shrink-0 items-center gap-2">
+              <div className="w-11 h-14 rounded bg-secondary overflow-hidden flex items-center justify-center">
+                {player.fplCode ? (
+                  <img
+                    src={`https://resources.premierleague.com/premierleague/photos/players/110x140/p${player.fplCode}.png`}
+                    alt={player.name}
+                    width={44}
+                    height={56}
+                    className="w-full h-full object-cover object-top"
+                    onError={(e) => {
+                      const el = e.currentTarget
+                      el.style.display = 'none'
+                      const fallback = el.nextElementSibling as HTMLElement | null
+                      if (fallback) fallback.style.display = 'flex'
+                    }}
+                  />
+                ) : null}
+                <span
+                  className="text-xs font-semibold text-muted-foreground"
+                  style={{ display: player.fplCode ? 'none' : 'flex' }}
+                >
+                  {player.name.split(' ').map(w => w[0]).slice(0, 2).join('')}
+                </span>
+              </div>
               {clubBadgeUrl(player.club) && (
                 <Image
                   src={clubBadgeUrl(player.club)!}
                   alt={player.club}
-                  width={18}
-                  height={18}
-                  className="absolute -bottom-1 -right-1 object-contain"
+                  width={44}
+                  height={44}
+                  className="object-contain"
                   unoptimized
                 />
               )}

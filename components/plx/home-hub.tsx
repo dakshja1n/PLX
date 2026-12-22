@@ -100,7 +100,7 @@ export function HomeHub({ players, holdings, trades, shortPositions, cash, holdi
           </div>
 
           {/* Net worth chart */}
-          <div className="mt-4">
+          <div className="mt-4 pl-1">
             <div className="flex justify-end mb-1.5 gap-0.5">
               {NW_TIMEFRAMES.map(({ id, label }) => (
                 <button
@@ -118,11 +118,11 @@ export function HomeHub({ players, holdings, trades, shortPositions, cash, holdi
               ))}
             </div>
             {nwSlice.length >= 2 ? (
-              <div className="h-28">
+              <div className="h-48">
                 <PriceChart data={nwSlice} />
               </div>
             ) : (
-              <div className="h-28 flex items-center justify-center rounded-md border border-border/40 bg-secondary/20">
+              <div className="h-48 flex items-center justify-center rounded-md border border-border/40 bg-secondary/20">
                 <p className="font-mono text-xs text-muted-foreground">Not enough data yet — chart builds over time.</p>
               </div>
             )}
