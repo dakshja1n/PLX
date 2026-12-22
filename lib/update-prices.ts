@@ -374,7 +374,7 @@ export async function runUpdate(options: {
           dbId: dbPlayer.id, priceBefore, priceAfter: priceBefore,
           priceDiff: 0, delta: 0, rawPoints: 0, benched: true,
           matchData: {
-            fixture_id: fixture.id, opponent, result, benched: true,
+            fixture_id: fixture.id, gw: fixture.event, opponent, result, benched: true,
             minutes: 0, goals: 0, assists: 0, own_goals: 0,
             penalties_missed: 0, penalties_saved: 0,
             clean_sheet: false, yellow_card: false, red_card: false,
@@ -402,7 +402,7 @@ export async function runUpdate(options: {
       updates.push({
         dbId: dbPlayer.id, priceBefore, priceAfter, priceDiff, delta, rawPoints, benched: false,
         matchData: {
-          fixture_id: fixture.id, opponent, result,
+          fixture_id: fixture.id, opponent, result, gw: fixture.event,
           goals: entry.goals_scored, assists: entry.assists, own_goals: entry.own_goals,
           penalties_missed: entry.penalties_missed, penalties_saved: entry.penalties_saved,
           minutes: entry.minutes, clean_sheet: entry.clean_sheets === 1,

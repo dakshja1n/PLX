@@ -17,6 +17,8 @@ export function PriceChart({ data, globalDomain, compareData, compareLabel }: Pr
     return data.map(p => ({
       label: p.label,
       price: p.price,
+      isGwUpdate: p.isGwUpdate,
+      gw: p.gw,
       compare: compareData.find(c => c.label === p.label)?.price ?? undefined,
     }))
   }, [data, compareData])
@@ -75,6 +77,11 @@ export function PriceChart({ data, globalDomain, compareData, compareLabel }: Pr
               fontSize: 12,
             }}
             labelStyle={{ color: '#8391a7' }}
+            labelFormatter={(label, payload) => {
+              const point = payload?.[0]?.payload as { gw?: number; label: string } | undefined
+              if (point?.gw != null) return `GW${point.gw}`
+              return label as string
+            }}
             formatter={(value, name) => {
               const label = name === 'compare' ? (compareLabel ?? 'Compare') : 'Price'
               return [formatUSD(Number(value)), label]

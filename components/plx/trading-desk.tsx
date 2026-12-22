@@ -106,12 +106,13 @@ export function TradingDesk() {
         fetchPlayerPerformanceHistory(playerId, 100),
       ])
       if (rows.length >= 2) {
-        // Build a set of date strings (YYYY-MM-DD) that had a GW performance update
-        const gwDates = new Set(
-          perfRows
-            .filter(r => !r.match_data?.benched)
-            .map(r => r.recorded_at.slice(0, 10))
-        )
+        // Map date string (YYYY-MM-DD) → GW number for non-benched perf rows
+        const dateToGw = new Map<string, number>()
+        for (const r of perfRows) {
+          if (!r.match_data?.benched && r.match_data?.gw != null) {
+            dateToGw.set(r.recorded_at.slice(0, 10), r.match_data.gw)
+          }
+        }
         const points: ChartPoint[] = rows.map(r => {
           const d = new Date(r.recorded_at)
           const dd = String(d.getUTCDate()).padStart(2, '0')
@@ -119,7 +120,8 @@ export function TradingDesk() {
           const yyyy = d.getUTCFullYear()
           const label = (tf === '1Y' || tf === 'ALL') ? `${mm}.${yyyy}` : `${dd}.${mm}`
           const dateStr = r.recorded_at.slice(0, 10)
-          return { label, price: Number(r.price), isGwUpdate: gwDates.has(dateStr) }
+          const gw = dateToGw.get(dateStr)
+          return { label, price: Number(r.price), isGwUpdate: gw != null, gw }
         })
         setPriceHistoryCache(prev => new Map(prev).set(cacheKey, points))
       }
