@@ -178,16 +178,31 @@ export function PlayerDetail({
       <div className="shrink-0 px-5 pt-4 pb-3 border-b border-border">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-start gap-3 min-w-0">
-            {clubBadgeUrl(player.club) && (
-              <Image
-                src={clubBadgeUrl(player.club)!}
-                alt={player.club}
-                width={40}
-                height={40}
-                className="shrink-0 object-contain"
-                unoptimized
-              />
-            )}
+            {/* Player photo with club badge overlay */}
+            <div className="relative shrink-0">
+              {player.fplCode ? (
+                <Image
+                  src={`https://resources.premierleague.com/premierleague/photos/players/110x140/p${player.fplCode}.png`}
+                  alt={player.name}
+                  width={44}
+                  height={56}
+                  className="rounded object-cover object-top"
+                  unoptimized
+                />
+              ) : (
+                <div className="w-11 h-14 rounded bg-secondary" />
+              )}
+              {clubBadgeUrl(player.club) && (
+                <Image
+                  src={clubBadgeUrl(player.club)!}
+                  alt={player.club}
+                  width={18}
+                  height={18}
+                  className="absolute -bottom-1 -right-1 object-contain"
+                  unoptimized
+                />
+              )}
+            </div>
             <div className="min-w-0 pt-0.5">
               <h2 id="player-name" className="text-lg font-semibold text-foreground leading-tight">
                 {player.name}

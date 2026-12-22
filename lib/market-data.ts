@@ -12,6 +12,7 @@ export type Player = {
   marketValue: number
   netVolume7d: number
   status: PlayerStatus
+  fplCode?: number
 }
 
 export type Holding = {
@@ -47,9 +48,9 @@ export type ShortPosition = {
   openedAt: string
 }
 
-export type Timeframe = '7D' | '1M' | '3M' | '1Y' | 'ALL'
+export type Timeframe = '1M' | '3M' | '1Y' | 'ALL'
 
-export const TIMEFRAMES: Timeframe[] = ['7D', '1M', '3M', '1Y', 'ALL']
+export const TIMEFRAMES: Timeframe[] = ['1M', '3M', '1Y', 'ALL']
 
 export const FEE_RATE = 0.005
 export const INITIAL_CASH = 10_000
@@ -87,7 +88,6 @@ export const INITIAL_TRADES: Trade[] = [
 ]
 
 const TIMEFRAME_CONFIG: Record<Timeframe, { points: number; volatility: number; label: (i: number, points: number) => string }> = {
-  '7D':  { points: 7,  volatility: 1.5,  label: (i, n) => { const d = new Date(); d.setDate(d.getDate() - (n - 1 - i)); return `${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}` } },
   '1M':  { points: 30, volatility: 3.0,  label: (i, n) => { const d = new Date(); d.setDate(d.getDate() - (n - 1 - i)); return `${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}` } },
   '3M':  { points: 90, volatility: 5.0,  label: (i, n) => { const d = new Date(); d.setDate(d.getDate() - (n - 1 - i)); return `${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}` } },
   '1Y':  { points: 52, volatility: 8.0,  label: (i) => { const d = new Date(); d.setDate(d.getDate() - (51 - i) * 7); return `${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}` } },

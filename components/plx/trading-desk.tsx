@@ -35,6 +35,7 @@ function dbPlayerToPlayer(p: Record<string, unknown>): Player {
     marketValue: Number(p.market_value ?? 0),
     netVolume7d: Number(p.net_volume_7d ?? 0),
     status: (p.status as string) === 'injured' ? 'injured' : (p.status as string) === 'suspended' ? 'suspended' : 'active',
+    fplCode: p.fpl_code != null ? Number(p.fpl_code) : undefined,
   }
 }
 
@@ -87,7 +88,7 @@ export function TradingDesk() {
   const [side, setSide] = useState<TradeSide>('BUY')
   const [sharesInput, setSharesInput] = useState('1')
   const [leverage, setLeverage] = useState(1)
-  const [timeframe, setTimeframe] = useState<Timeframe>('7D')
+  const [timeframe, setTimeframe] = useState<Timeframe>('1M')
   const [notice, setNotice] = useState<string | null>(null)
   const [userId, setUserId] = useState<string | null>(null)
   const [displayName, setDisplayName] = useState<string>('Trader')
@@ -98,6 +99,7 @@ export function TradingDesk() {
 
   const loadPriceHistory = useCallback(async (playerId: string, tf: string) => {
     const cacheKey = `${playerId}:${tf}`
+    // Skip if fetch already in-flight; cache hit is checked at render time via priceHistoryCache
     if (fetchingHistory.current.has(cacheKey)) return
     fetchingHistory.current.add(cacheKey)
     try {
@@ -127,6 +129,8 @@ export function TradingDesk() {
       }
     } catch {
       // fall back to flat line
+    } finally {
+      fetchingHistory.current.delete(cacheKey)
     }
   }, [])
 

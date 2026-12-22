@@ -42,8 +42,8 @@ export function PriceChart({ data, globalDomain, compareData, compareLabel }: Pr
         <ComposedChart data={merged} margin={{ top: 8, right: 8, bottom: 0, left: 8 }}>
           <defs>
             <linearGradient id="priceFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#22c55e" stopOpacity={0.28} />
-              <stop offset="100%" stopColor="#22c55e" stopOpacity={0} />
+              <stop offset="0%" stopColor="#818cf8" stopOpacity={0.25} />
+              <stop offset="100%" stopColor="#818cf8" stopOpacity={0} />
             </linearGradient>
           </defs>
           <CartesianGrid stroke="#1f2937" strokeDasharray="3 3" vertical={false} />
@@ -67,7 +67,7 @@ export function PriceChart({ data, globalDomain, compareData, compareLabel }: Pr
             tickFormatter={(v: number) => v >= 1 ? `$${v.toFixed(0)}` : `$${v.toFixed(2)}`}
           />
           <Tooltip
-            cursor={{ stroke: '#22c55e', strokeOpacity: 0.4, strokeDasharray: '3 3' }}
+            cursor={{ stroke: '#818cf8', strokeOpacity: 0.4, strokeDasharray: '3 3' }}
             contentStyle={{
               background: '#090d16',
               border: '1px solid #253045',
@@ -89,7 +89,7 @@ export function PriceChart({ data, globalDomain, compareData, compareLabel }: Pr
           <Area
             type="monotone"
             dataKey="price"
-            stroke="#22c55e"
+            stroke="#818cf8"
             strokeWidth={2}
             fill="url(#priceFill)"
             dot={(props) => {
@@ -101,13 +101,13 @@ export function PriceChart({ data, globalDomain, compareData, compareLabel }: Pr
                   cx={cx}
                   cy={cy}
                   r={4}
-                  fill="#22c55e"
+                  fill="#818cf8"
                   stroke="#090d16"
                   strokeWidth={2}
                 />
               )
             }}
-            activeDot={{ r: 4, fill: '#22c55e', stroke: '#090d16', strokeWidth: 2 }}
+            activeDot={{ r: 4, fill: '#818cf8', stroke: '#090d16', strokeWidth: 2 }}
             isAnimationActive={false}
             connectNulls={false}
           />
