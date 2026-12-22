@@ -67,7 +67,8 @@ function computePerformanceDelta(
   if (!won && !drew)          points += lossPts[pos] * minFrac
   points -= yellowCards  * 1.0
   points -= redCards     * 5
-  if (minutes >= 88)     points += 0.75
+  if (minutes >= 60)     points += 0.25
+  if (minutes >= 88)     points += 0.5
 
   // Defensive multiplier score — only signals NOT already in base points
   let defScore = 0

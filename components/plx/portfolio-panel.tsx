@@ -316,13 +316,10 @@ export function PortfolioPanel({ players, allPlayers, holdings, trades, shortPos
               <thead>
                 <tr className="border-b border-border font-mono text-xs tracking-wider text-muted-foreground">
                   <th scope="col" className={th}>PLAYER</th>
-                  <th scope="col" className={cn(th, 'text-right')}>SHARES</th>
-                  <th scope="col" className={cn(th, 'text-right')}>AVG COST</th>
-                  <th scope="col" className={cn(th, 'text-right')}>CURRENT</th>
-                  <th scope="col" className={cn(th, 'text-right')}>LEVERAGE</th>
+                  <th scope="col" className={cn(th, 'text-right')}>INVESTED</th>
+                  <th scope="col" className={cn(th, 'text-right')}>CUR. VALUE</th>
+                  <th scope="col" className={cn(th, 'text-right')}>RETURN</th>
                   <th scope="col" className={cn(th, 'text-right')}>LIQ. PRICE</th>
-                  <th scope="col" className={cn(th, 'text-right')}>UNREALIZED P&amp;L</th>
-                  <th scope="col" className={cn(th, 'text-right')}>BREAK-EVEN</th>
                   <th scope="col" className={cn(th, 'text-right')}>ACTION</th>
                 </tr>
               </thead>
@@ -330,11 +327,11 @@ export function PortfolioPanel({ players, allPlayers, holdings, trades, shortPos
                 {filteredHoldings.map((h) => {
                   const p = byId.get(h.playerId)
                   if (!p) return null
-                  const value = h.shares * p.price
-                  const pnl = value - h.shares * h.avgPrice
-                  const pnlPct = ((p.price - h.avgPrice) / h.avgPrice) * 100
+                  const invested = h.shares * h.avgPrice
+                  const curValue = h.shares * p.price
+                  const pnl = curValue - invested
+                  const pnlPct = (pnl / invested) * 100
                   const nearLiq = h.liquidationPrice > 0 && p.price <= h.liquidationPrice * 1.15
-                  const breakEven = h.avgPrice * (1 + FEE_RATE) / (1 - FEE_RATE)
                   return (
                     <tr key={h.playerId} className={cn('border-b border-border/60 last:border-0', nearLiq && 'bg-amber-500/5 shadow-[inset_2px_0_0_0_theme(colors.amber.500)]')}>
                       <td className={cn(td, 'font-sans font-medium text-foreground')}>
@@ -342,16 +339,17 @@ export function PortfolioPanel({ players, allPlayers, holdings, trades, shortPos
                           <button type="button" onClick={() => toggleWatch(h.playerId)} title={watchlist.has(h.playerId) ? 'Remove from watchlist' : 'Add to watchlist'} className="shrink-0 focus-visible:outline-none">
                             <Star className={cn('size-3.5', watchlist.has(h.playerId) ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground/40 hover:text-amber-400')} />
                           </button>
-                          {p.name}
+                          <div>
+                            <div>{p.name}</div>
+                            <div className="text-xs text-muted-foreground">{h.shares} shares{h.leverage > 1 ? <span className="ml-1 text-amber-400">{h.leverage}×</span> : ''}</div>
+                          </div>
                         </div>
                       </td>
-                      <td className={cn(td, 'text-right tabular-nums')}>{h.shares}</td>
-                      <td className={cn(td, 'text-right tabular-nums text-muted-foreground')}>{formatNumber(h.avgPrice)}</td>
-                      <td className={cn(td, 'text-right tabular-nums')}>{formatNumber(p.price)}</td>
-                      <td className={cn(td, 'text-right tabular-nums')}>
-                        {h.leverage > 1 ? (
-                          <span className="text-amber-400">{h.leverage}×</span>
-                        ) : '1×'}
+                      <td className={cn(td, 'text-right tabular-nums text-muted-foreground')}>{formatUSD(invested)}</td>
+                      <td className={cn(td, 'text-right tabular-nums')}>{formatUSD(curValue)}</td>
+                      <td className={cn(td, 'text-right tabular-nums', pnl >= 0 ? 'text-gain' : 'text-loss')}>
+                        <div>{pnl >= 0 ? '+' : ''}{formatUSD(pnl)}</div>
+                        <div className="text-xs">{pnl >= 0 ? '+' : ''}{pnlPct.toFixed(2)}%</div>
                       </td>
                       <td className={cn(td, 'text-right tabular-nums')}>
                         {h.liquidationPrice > 0 ? (
@@ -360,12 +358,6 @@ export function PortfolioPanel({ players, allPlayers, holdings, trades, shortPos
                             {nearLiq && <span className="ml-1.5 rounded-sm bg-amber-500/20 px-1 py-0.5 font-mono text-[11px] font-bold text-amber-400">NEAR LIQ</span>}
                           </>
                         ) : '—'}
-                      </td>
-                      <td className={cn(td, 'text-right tabular-nums', pnl >= 0 ? 'text-gain' : 'text-loss')}>
-                        {pnl >= 0 ? '+' : '-'}{formatUSD(Math.abs(pnl))} / {formatPct(pnlPct)}
-                      </td>
-                      <td className={cn(td, 'text-right tabular-nums', p.price > breakEven ? 'text-gain' : 'text-loss')}>
-                        {formatUSD(breakEven)}
                       </td>
                       <td className={cn(td, 'text-right')}>
                         <button
@@ -381,7 +373,7 @@ export function PortfolioPanel({ players, allPlayers, holdings, trades, shortPos
                 })}
                 {filteredHoldings.length === 0 && (
                   <tr>
-                    <td colSpan={9} className="px-4 py-8 text-center font-sans text-base text-muted-foreground">
+                    <td colSpan={6} className="px-4 py-8 text-center font-sans text-base text-muted-foreground">
                       {holdings.length === 0 ? 'No open positions. Buy shares from the order ticket to get started.' : 'No holdings match your search.'}
                     </td>
                   </tr>
