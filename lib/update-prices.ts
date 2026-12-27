@@ -276,14 +276,10 @@ export async function runUpdate(options: {
   for (const p of players) livePrice.set(p.id, Number(p.price))
 
   // --- Bulk idempotency: fetch all already-processed fixture IDs in one query ---
-  // This avoids one Supabase round-trip per fixture (was ~400ms × N fixtures = timeout)
-  const { data: processedRows } = await supabase
-    .from('player_performance_history')
-    .select('match_data->>fixture_id')
-    .not('match_data->fixture_id', 'is', null)
-  const processedFixtureIds = new Set(
-    (processedRows ?? []).map((r: Record<string, string>) => r['fixture_id']).filter(Boolean)
-  )
+  // Uses a SQL function to get distinct fixture IDs — avoids the 1000-row PostgREST default limit
+  // that caused idempotency to silently fail on large tables (fixtures beyond row 1000 were re-processed).
+  const { data: processedRows } = await supabase.rpc('get_processed_fixture_ids')
+  const processedFixtureIds = new Set<string>((processedRows ?? []).map((r: { fixture_id: string }) => String(r.fixture_id)))
   console.log(`Already-processed fixture IDs: ${processedFixtureIds.size}`)
 
   const allSeenIds = new Set<string>()
